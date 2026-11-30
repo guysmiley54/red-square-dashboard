@@ -41,7 +41,10 @@ var ALM = {
   // on the way to TOTAL COST: Tatachilla Sauv Blanc, base 61.48, charged 87.29 = x 1.29 x 1.1.
   WET: 1.29,
   TOL: 0.02,                 // a line total within 2% of the expected figure is the same figure
-  PACKS: [2, 3, 4, 6, 10, 12, 15, 16, 18, 20, 24, 30, 36, 48]   // carton sizes a liquor line comes in
+  // Cartons the one-off fix will believe. Kept to the sizes spirits, wine and mixers really
+  // come in: with 10 allowed, 56628's vodka (0.2 @ 2671.20 = 587.76, both figures wrong)
+  // "fitted" a carton of 10 and would have become 2 bottles at $267.
+  PACKS: [4, 6, 12, 24]
 };
 
 function isAlm_(supplier) {
