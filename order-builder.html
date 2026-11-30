@@ -182,7 +182,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v41-0815"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v42-0850"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -277,6 +277,9 @@ const mid=d=>{const x=new Date(d);x.setHours(0,0,0,0);return x;};
 const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x;};
 const weekStart=d=>{const x=mid(d);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* The archived invoice PDF, from the Invoices tab's pdf_url column. The sheet is the only
+   source, and only a Google Drive link is ever turned into something clickable. */
+const pdfHref=u=>{u=String(u??"").trim();return /^https:\/\/(drive|docs)\.google\.com\//.test(u)?u:"";};
 const num_=v=>+String(v||"").replace(/[^0-9.\-]/g,"")||0;
 const tagByName=n=>TAGS.find(t=>t.name===n)||TAGS[0];
 /* Next weekday. Saturday and Sunday are skipped; suppliers who do deliver on a Saturday
@@ -649,7 +652,7 @@ async function loadAll(){
        downstream can reintroduce it. */
     INV=inv.map(r=>({venue:r.venue||"",supplier:r.supplier||"",number:String(r.invoice_number||""),
       date:gvizDate(r.invoice_date)||gvizDate(r.scanned),subtotal:num_(r.subtotal),gst:num_(r.gst),
-      total:num_(r.total),freight:num_(r.freight),category:r.category||"",type:r.type||"invoice",src:r.source||"",
+      total:num_(r.total),freight:num_(r.freight),category:r.category||"",type:r.type||"invoice",src:r.source||"",pdf:pdfHref(r.pdf_url),
       scannedAt:gvizDateTime(r.scanned)}))
       .filter(r=>r.supplier&&r.date&&r.type!=="superseded"&&LEDGER_VENUES.indexOf(r.venue)>=0);
 
@@ -696,7 +699,7 @@ async function loadAll(){
       return {number:String(r.invoice_number||""),supplier:cs,venue:r.venue||"",
               code:String(r.item_code||""),desc:r.description||"",qty:num_(r.qty),unit:r.unit||"",
               price:num_(r.unit_price),total:num_(r.line_total),date:iv?iv.date:null,
-              invCategory:iv?iv.category:""};
+              invCategory:iv?iv.category:"",pdf:iv?iv.pdf:""};
     }).filter(r=>r.supplier&&r.date&&LEDGER_VENUES.indexOf(r.venue)>=0);
 
     LINES_ALL=LINES;   // before the COGS cut, for the invoice list's line view only
@@ -2919,7 +2922,7 @@ function renderPriceHistory(key){
         return `<tr><td>${fmtD(b.date)}</td><td class="num">${b.qty}</td><td class="num">${money(b.price)}</td>
           <td class="num">${ch!=null?`<span class="${ch>0?"up":"down"}">${ch>0?"+":""}${Math.round(ch*10)/10}%</span>`:"—"}</td>
           <td class="num">${money(b.total)}</td>
-          <td class="hide-sm" style="font-family:var(--mono);font-size:11px">${esc(b.number)}</td></tr>`;}).join("")}</tbody></table>
+          <td class="hide-sm" style="font-family:var(--mono);font-size:11px">${b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF">${esc(b.number)} ↗</a>`:esc(b.number)}</td></tr>`;}).join("")}</tbody></table>
     </div>`;
 }
 

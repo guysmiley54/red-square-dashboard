@@ -17,6 +17,9 @@
  *   backfillPdfs           — one-off: archive PDFs for rows processed before Drive archiving
  *   fixInvoiceNumberText   — one-off: convert invoice-number columns to text
  *
+ * ALM / Metcash liquor invoices get their quantities and line totals settled in
+ * alm-quantities.gs (normalizeAlm_), which must be in the project alongside this file.
+ *
  * OVERHEADS: mail from energy, waste, rent and repairs suppliers is routed through
  * Overheads.gs (profiles, multi-site split, EnergyUsage). Its audit and reprocess entry
  * points are listed at the top of that file.
@@ -58,7 +61,9 @@ var CONFIG = {
   // Suppliers whose invoice LAYOUTS trip the cheap model get the stronger model instead.
   // Match is on the sender's email/domain. Add a domain here to upgrade that supplier.
   PREMIUM_MODEL: "claude-sonnet-4-6",
-  PREMIUM_SENDERS: ["pdfoods.com.au", "bega.com.au"],  // PFD, BDD — worst CHECK rates
+  // metcash.com is ALM: ten money and quantity columns to a line, and the cheap model took
+  // CASE COST for the line total on invoice 56628 (11 Nov 2026). One invoice a week.
+  PREMIUM_SENDERS: ["pdfoods.com.au", "bega.com.au", "metcash.com"],  // PFD, BDD — worst CHECK rates; ALM
     MAX_EMAILS_PER_RUN: 10,       // per lane; restore to 10 for hourly cruising
   VENUES: {
     "luma": "Luma Kitchen",
@@ -140,6 +145,10 @@ var EXTRACT_PROMPT = [
   "- Dates: Australian invoices use DD/MM/YYYY - convert to YYYY-MM-DD. If the year is shown as 2 digits (e.g. 26/07/26), the year is 2026 - do NOT read the day as the year. The invoice year is almost always the current year or the one just before; if your converted year is more than 2 years in the past (e.g. 2021, 2019, 2015), you have mis-read it - it should be the current year. If your converted date lands in the future by more than a week AND both day and month are 12 or less, you probably swapped day and month - swap them back. An order/delivery confirmation can legitimately show a near-future delivery date - keep those. Never output a null date if any date is visible.",
   "- line_total must be the amount ACTUALLY CHARGED for that line - the column whose values sum to the subtotal. Wholesaler invoices (e.g. liquor warehouses) often also show informational per-case prices or RRP columns alongside; ignore any cost column that does not sum to the subtotal.",
   "- Composite quantities: some wholesalers write qty as cases.units (e.g. '.1' = 0 cases + 1 single unit, '2.3' = 2 cases + 3 units). Report the real quantity delivered: a single-unit line is qty 1 with unit 'ea' (or 'btl'), and unit_price = line_total / qty.",
+  // ALM is the exception to the rule above, and to "qty is a number": its lines are transcribed
+  // column for column and alm-quantities.gs does the conversion, so the same invoice always
+  // lands the same way. Left to the model, a bottle came back as 0.1, as 1, or priced at $5,911.
+  '- ALM / Australian Liquor Marketers / Metcash liquor invoices (column headings PACK, QTY ORDER, QTY DELIVER, BASE COST, CASE COST, TOTAL COST, TOTAL GST, LUC EXCL. GST) have their own rule, which replaces the composite-quantity rule above. Do NOT convert or calculate anything on these lines - copy four printed columns and the system does the rest. qty = the QTY DELIVER value exactly as printed, written as a STRING in quotes (".1", "1", "2.3", "1.0") - not QTY ORDER. unit_price = BASE COST as printed. line_total = TOTAL COST, the amount charged for that line and the column that adds up to the printed SUBTOTAL. It is NOT the CASE COST column: CASE COST is the price of one full case and is printed on every line even when a single bottle was delivered, so it is usually far larger than the charge. Add an 8th element to each item: the PACK column (a number, e.g. 12 or 24). unit is "case". Each product line appears once in items, never twice. Use supplier "Australian Liquor Marketers Pty Ltd". The MINIMUM DELIVERY FEE is freight, not an item.',
   "- Include EVERY product line item. items totals + freight should equal the subtotal (small rounding rows can be ignored).",
   "- A delivery confirmation WITH line items, quantities and amounts from a supplier counts as an invoice - extract it.",
   // A remittance advice is the single most dangerous look-alike in this inbox: it carries a
@@ -425,6 +434,8 @@ function processAttachments_(apiKey, sheets, existing, msg, notes, lane) {
     if (notOurs) { notes.push(att.getName() + ": skipped (" + notOurs + ")"); return; }
 
     fixInvoiceDate_(result, msg.getDate(), notes);
+    // ALM lines arrive as printed columns; turn them into bottles, cases and a checked total.
+    if (typeof normalizeAlm_ === "function") normalizeAlm_(result, notes);
 
     // A profile can also be recognised from the supplier the model read, which catches an
     // overhead bill forwarded from somewhere its sender list doesn't cover.
