@@ -155,7 +155,10 @@ function almQtyPlan_() {
     var pack = 0, taxes = [ALM.GST, ALM.GST * ALM.WET];
     for (var k = 0; k < taxes.length && !pack; k++) {
       var guess = Math.round(price * taxes[k] * bottles / Math.abs(total));
-      if (ALM.PACKS.indexOf(guess) !== -1 && almNear_(Math.abs(total), bottles * price / guess * taxes[k])) pack = guess;
+      // A line total equal to one full case is the CASE COST misread, not bottles x price:
+      // 48168 held 2 bitters at 480 = 528, which "fits" a carton of 2 and is nothing of the kind.
+      if (almNear_(Math.abs(total), price * taxes[k])) { pack = 0; break; }
+      if (guess > bottles && ALM.PACKS.indexOf(guess) !== -1 && almNear_(Math.abs(total), bottles * price / guess * taxes[k])) pack = guess;
     }
     if (!pack) { skip.push(label); continue; }
     fix.push({ row: i + 1, qty: sign * bottles, unit: "ea", price: almRound2_(price / pack),

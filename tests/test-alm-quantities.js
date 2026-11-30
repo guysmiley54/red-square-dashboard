@@ -9,6 +9,7 @@ const rows=[["invoice_number","supplier","venue","item_code","description","qty"
  ["56628","Australian Liquor Marketers Pty Ltd","Red Square Cambridge","586666","Coyote Tequila 700ml",0.1,"ea",5911.2,591.12],
  ["52174","Australian Liquor Marketers Pty Ltd","Red Square Cambridge","586666","Coyote Tequila 700ml",0.2,"ea",268.62,53.72],
  ["56142","Australian Liquor Marketers Pty Ltd","Red Square Cambridge","799887","CASCADE LAGER CAN 375ML",1,"ea",65.98,72.67],
+ ["48168","Australian Liquor Marketers Pty Ltd","Red Square Cambridge","584622","Angostura Bitters 200ml",0.2,"ea",480,528],
  ["X1","Doppio Foods","Red Square Cambridge","","Milk",0.5,"ea",10,5]];
 const sh={getDataRange:()=>({getValues:()=>rows.map(r=>r.slice())}),getRange:(r,c,nr,nc)=>({setValues:v=>{for(let i=0;i<nc;i++)rows[r-1][c-1+i]=v[0][i];}})};
 const LOG=[];
@@ -65,11 +66,12 @@ ok("supplier matching", ctx.isAlm_("ALM TAS PTY LTD")&&ctx.isAlm_("Metcash")&&ct
 // one-off backfill
 ctx.almQtyAudit();
 ok("audit writes nothing", rows[1][5]===0.1&&rows[1][7]===537.24);
-ok("audit lists 2 to change, 2 left alone", /WOULD CHANGE 2 row/.test(LOG[0])&&/LEFT ALONE.* - 2 row/.test(LOG[1]), LOG);
+ok("audit lists 2 to change, 3 left alone", /WOULD CHANGE 2 row/.test(LOG[0])&&/LEFT ALONE.* - 3 row/.test(LOG[1]), LOG);
 ctx.almQtyFix();
 ok("fix: tequila row -> 1 ea @ 44.77, line untouched", rows[1][5]===1&&rows[1][6]==="ea"&&rows[1][7]===44.77&&rows[1][8]===49.26, rows[1]);
 ok("fix: bitters 0.3 -> 3 ea @ 20.73 (pack 24)", rows[2][5]===3&&rows[2][7]===20.73, rows[2]);
 ok("fix: 56628 misread row left alone", rows[3][5]===0.1&&rows[3][7]===5911.2, rows[3]);
 ok("fix: ambiguous 52174 row left alone", rows[4][5]===0.2, rows[4]);
-ok("fix: whole-case and non-ALM rows untouched", rows[5][5]===1&&rows[6][5]===0.5);
+ok("fix: whole-case and non-ALM rows untouched", rows[5][5]===1&&rows[7][5]===0.5);
+ok("fix: case-cost bitters row (48168) left alone", rows[6][5]===0.2&&rows[6][7]===480, rows[6]);
 console.log(`\n${PASS} passed, ${FAIL} failed`); process.exit(FAIL?1:0);
