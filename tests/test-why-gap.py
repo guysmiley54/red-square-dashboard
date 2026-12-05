@@ -1,0 +1,170 @@
+"""The "why" behind the Left to spend / Headroom / Tally tile (v49).
+
+Runs the real page in Chromium against a fake gviz server with a fixture small enough to check by hand,
+clock pinned to Sun 6 Dec 2026 09:01 Hobart. Income is a flat $10,000 a day, so a week is $70,000 and 30% of
+it is $21,000.
+
+  Every week 5 Oct - 23 Nov (one invoice, Wednesday):          This week (Wed 2 Dec):
+    Bacon     40 @ $25    = 1,000                               60 @ $27.50 = 1,650   20 over, and a price rise
+    Milk     100 @ $3     =   300                               70 @ $3     =   210   30 under
+    Eggs      10 @ $50    =   500                               none                  not bought at all
+    Chicken 1900 @ $10    = 19,000                              1900 @ $10  = 19,000  in line
+    Delivery fee              20                                Truffle oil 3 @ $100 = 300   new: no baseline
+    invoice total         20,820  (29.74% of income)            Delivery fee 20; a $130 supermarket run (no lines)
+                                                                spent 21,310 -> $310 over
+
+  Over +550 (20 x 27.50) | under -590 (30 x 3 + 10 x 50) | prices +100 (40 x 2.50) | no baseline +300
+  | not itemised +130 (150 less the 20 November's rate allows) | November itself vs 30% -180 (20,820 - 21,000)
+  = +310
+"""
+import sys, datetime as dt, json
+from urllib.parse import urlparse, parse_qs
+from playwright.sync_api import sync_playwright
+FILE=sys.argv[1]; SHOT=sys.argv[2] if len(sys.argv)>2 else None
+C="Red Square Cambridge"; L="Luma Kitchen"; G="Red Square Glenorchy"; SUP="Southern Foodservice Pty Ltd"
+q=lambda v:'"'+str(v).replace('"','""')+'"'
+csv=lambda head,rows:"\n".join(",".join(q(c) for c in r) for r in [head]+rows)
+iso=lambda d:d.isoformat()
+inv=[]; lines=[]
+def invoice(num,d,items,venue=C):
+    tot=sum(n*p for _,_,n,_,p in items)
+    inv.append([num,iso(d),f"{tot:.2f}",f"{tot:.2f}","0",SUP,venue,"Food","invoice","email",iso(d)+" 09:00:00",""])
+    for desc,code,n,unit,p in items: lines.append([num,desc,f"{n*p:.2f}",SUP,venue,code,n,unit,f"{p:.2f}"])
+FEE=("Delivery Fee","",1,"ea",20)
+for i in range(8):
+    d=dt.date(2026,10,7)+dt.timedelta(days=7*i)
+    invoice(f"A{i}",d,[("Bacon Rindless 2.5kg","BAC",40,"EACH",25),("Milk Full Cream 2L","MILK",100,"EACH",3),
+                      ("Eggs Cage Free 15doz","EGG",10,"CTN",50),("Chicken Thigh Fillet","CHK",1900,"KG",10),FEE])
+invoice("NOW",dt.date(2026,12,2),[("Bacon Rindless 2.5kg","BAC",60,"EACH",27.5),("Milk Full Cream 2L","MILK",70,"EACH",3),
+                                  ("Chicken Thigh Fillet","CHK",1900,"KG",10),("Truffle Oil 250ml","TRUF",3,"EACH",100),FEE])
+invoice("GX",dt.date(2026,12,2),[("Bacon Rindless 2.5kg","BAC",500,"EACH",27.5)],venue=G)   # Glenorchy must never count
+TABS={
+ "Invoices":csv(["invoice_number","invoice_date","total","subtotal","gst","supplier","venue","category","type","source","scanned","pdf_url"],inv),
+ "InvoiceLines":csv(["invoice_number","description","line_total","supplier","venue","item_code","qty","unit","unit_price"],lines),
+ "SupplierConfig":csv(["supplier","merge_into","group","active"],[[SUP,"","Food","yes"]]),
+ "ProductMerge":csv(["supplier","match","into"],[]),
+ "ManualPurchases":csv(["date","shop","venue","amount"],[["03/12/2026","Woolworths",C,"130.00"]]),
+ "Sales":csv(["Date","Venue","Sales","Wages"],[[(dt.date(2026,7,20)+dt.timedelta(days=6+7*i)).strftime("%d/%m/%Y"),C,"70000.00","0"] for i in range(2)]),
+}
+feed=[]
+day=dt.date(2026,8,3)
+while day<=dt.date(2026,12,5):      # up to Saturday; Sunday 6 Dec is today and still to come
+    feed.append([iso(day),C,"8000.00"]); feed.append([iso(day),L,"2000.00"]); feed.append([iso(day),G,"5000"])
+    day+=dt.timedelta(days=1)
+FEED=csv(["date","venue","sales"],feed)
+def serve(url):
+    sheet=parse_qs(urlparse(url).query).get("sheet",[""])[0]
+    if sheet=="SalesFeed": return FEED
+    return TABS.get(sheet,TABS["Invoices"])
+PASS=FAIL=0
+def ok(name,cond,extra=None):
+    global PASS,FAIL
+    if cond: PASS+=1; print("  ok   "+name)
+    else: FAIL+=1; print("  FAIL "+name+("  ["+json.dumps(extra,default=str)+"]" if extra is not None else ""))
+near=lambda a,b,tol=0.01:abs(a-b)<=tol
+# what whyGap says for whichever model the page is showing
+J="""()=>{const m=WHY_M, G=whyGap(m); const r=x=>({d:x.p.desc,q:x.p.qty,e:x.expect,o:x.over,$:x.dollars,hot:!!x.hot,then:x.then,now:x.now||x.price});
+  return {gap:G.gap,spend:G.spend,budget:G.budget,I:G.I,check:G.check,rows:G.rows,over:G.over.map(r),under:G.under.map(r),price:G.price.map(r),
+    nobase:G.nobase.map(x=>[x.p.desc,x.dollars]),basePct:G.basePct,noAllowed:G.noAllowed,nonNow:G.nonNow,nonAllowed:G.nonAllowed,overlap:G.overlap,
+    remaining:m.remaining,tally:m.tally,countdown:m.countdown,weeks:G.baseWeeks};}"""
+with sync_playwright() as pw:
+    b=pw.chromium.launch()
+    for width in (1100,390):
+        ctx=b.new_context(viewport={"width":width,"height":900},timezone_id="Australia/Hobart",locale="en-AU")
+        page=ctx.new_page()
+        errs=[]; page.on("pageerror",lambda e:errs.append(str(e)))
+        page.clock.install(time=dt.datetime(2026,12,5,22,1,0,tzinfo=dt.timezone.utc))   # Sun 6 Dec 09:01 Hobart
+        page.route("**/docs.google.com/**",lambda r:r.fulfill(status=200,content_type="text/csv",body=serve(r.request.url)))
+        page.route("**/script.google.com/**",lambda r:r.fulfill(status=200,body="{}"))
+        page.goto("file://"+FILE); page.wait_for_function("typeof LINES!=='undefined'&&LINES.length>0")
+        page.wait_for_selector(".summary .tile")
+        tile=page.locator(".summary .tile").nth(1)
+        t=tile.inner_text()
+        ok(f"[{width}] the tile reads Left to spend, −$310, in red, with a 'why' hint","LEFT TO SPEND" in t.upper() and "−$310" in t and "why" in t and "over" in (tile.get_attribute("class") or ""),t)
+        W=page.evaluate(J)
+        if width==1100:
+            print(json.dumps({k:W[k] for k in ("gap","spend","budget","I","check","rows","basePct")},default=str))
+            R=W["rows"]
+            ok("the week: $21,310 spent against $21,000 — 30% of $70,000 forecast — is $310 over",near(W["spend"],21310) and near(W["budget"],21000) and near(W["I"],70000) and near(W["gap"],310),W)
+            ok("...which is what the tile says",near(W["gap"],-W["remaining"]) and W["countdown"])
+            ok("bought more: bacon 60 against 40 supported, 20 x $27.50 = +$550, and red",len(W["over"])==1 and "Bacon" in W["over"][0]["d"] and near(W["over"][0]["e"],40) and near(W["over"][0]["$"],550) and W["over"][0]["hot"] and near(R["over"],550),W["over"])
+            ok("bought less: eggs not bought at all (−$500) then milk 30 under (−$90) = −$590",[x["d"][:4] for x in W["under"]]==["Eggs","Milk"] and near(W["under"][0]["$"],-500) and W["under"][0]["q"]==0 and near(W["under"][1]["$"],-90) and near(R["under"],-590),W["under"])
+            ok("chicken, bought exactly to its rate, is in neither list",not any("Chicken" in x["d"] for x in W["over"]+W["under"]))
+            ok("prices: bacon $25 then, $27.50 now, on the 40 supported = +$100",len(W["price"])==1 and near(W["price"][0]["then"],25) and near(W["price"][0]["now"],27.5) and near(R["price"],100),W["price"])
+            ok("no baseline: the truffle oil's $300, with nothing like it in November to allow for",W["nobase"]==[["Truffle Oil 250ml",300]] and near(R["nobase"],300) and near(W["noAllowed"],0),W["nobase"])
+            ok("not itemised: $150 (delivery fee + supermarket run) less the $20 November's rate allows = +$130",near(W["nonNow"],150) and near(W["nonAllowed"],20) and near(R["other"],130),[W["nonNow"],W["nonAllowed"]])
+            ok("November itself against 30%: 29.74% of income, $20,820 against $21,000 = −$180",near(W["basePct"],29.742857,1e-4) and near(R["base"],-180),W["basePct"])
+            ok("nothing committed, drafted, expected or caught up",R["committed"]==0 and R["drafted"]==0 and R["expected"]==0 and R["catchup"]==0,R)
+            ok("the rows add up to the tile, to the cent",abs(W["check"])<1e-6 and near(sum(R.values()),310,1e-6),W["check"])
+            ok("all four baseline weeks used",W["weeks"]==4,W["weeks"])
+            ok("Glenorchy's 500 packs never counted",near(W["spend"],21310))
+            # the Over list is the Reports list's figures for the same week
+            rep=page.evaluate("""()=>{const r=reportRange(), O=overBaseline(r,rangeProducts(r)); return O.rows.map(x=>[x.p.desc,x.expect,x.over,x.dollars,x.hot]);}""")
+            ok("the Over list matches Reports' Top 10 over baseline for the week",len(rep)==1 and "Bacon" in rep[0][0] and near(rep[0][1],W["over"][0]["e"]) and near(rep[0][3],W["over"][0]["$"]) and rep[0][4]==W["over"][0]["hot"],rep)
+            # an order awaiting its invoice is counted, as dollars, and the rows still add up
+            c=page.evaluate("""()=>{LOCAL_ORDERS.push({id:'t1',action:'place',supplier:'Southern Foodservice Pty Ltd',venue:'Red Square Cambridge',date:new Date(2026,11,4),total:500,lines:[]});
+               const m=weekModel(), G=whyGap(m); LOCAL_ORDERS.pop(); return [m.committed,G.rows.committed,G.gap,G.check,m.remaining];}""")
+            ok("an order awaiting its invoice: +$500 committed, $810 over, rows still add up",near(c[0],500) and near(c[1],500) and near(c[2],810) and abs(c[3])<1e-6 and near(c[2],-c[4]),c)
+            # catch-up on: 1-29 Nov ran $3,720 under (290,000 x 30% less four invoices), folded into the envelope
+            c=page.evaluate("""()=>{CATCHUP=true; const m=weekModel(), G=whyGap(m); CATCHUP=false; return [m.catchup.tally,G.rows.catchup,G.budget,G.gap,G.check,m.remaining];}""")
+            ok("catch-up on: November's $3,720 under widens the envelope, −$3,410, rows still add up",near(c[0],3720) and near(c[1],-3720) and near(c[2],24720) and near(c[3],-3410) and abs(c[4])<1e-6 and near(c[3],-c[5]),c)
+            # budget view: the usual orders still to come are part of the projection
+            c=page.evaluate("""()=>{BV=true; const m=weekModel(), G=whyGap(m); BV=false; return [!!m.proj,m.expected,G.rows.expected,G.gap,G.check,m.remaining,G.spend,m.projected];}""")
+            ok("budget view: explains the projection, and the rows still add up",c[0] and near(c[1],c[2]) and near(c[3],-c[5]) and near(c[6],c[7]) and abs(c[4])<1e-6,c)
+        ok(f"[{width}] no page errors on load",not errs,errs)
+        if SHOT: page.locator(".summary").screenshot(path=f"{SHOT}-tiles-{width}.png")
+        # ---- the modal
+        tile.click(); page.wait_for_selector("#obmodal")
+        box=page.locator("#obmodal .box"); txt=box.inner_text()
+        ok(f"[{width}] tap the tile: 'Why we are $310 over — this week'","WHY WE ARE $310 OVER — THIS WEEK" in txt.upper(),txt[:120])
+        flat=" ".join(txt.split())
+        ok(f"[{width}] the lead gives the sums: nets −$40, 1 over (+$550), 2 under (−$590), 1 beyond its swing: $550","The buying itself nets −$40 against November 2026 — 1 product over (+$550) and 2 under (−$590) so far." in flat and "1 is over by more than its normal swing: $550." in flat,flat[:420])
+        ok(f"[{width}] the walk's total is the tile",page.locator("#whytot").inner_text()=="+$310" and "Over for the week" in txt)
+        walk=[r.inner_text() for r in box.locator("table.why tr").all()]
+        ok(f"[{width}] seven rows: over, under, prices, no baseline, not itemised, November vs 30%, total",len(walk)==7 and "+$550" in walk[0] and "−$590" in walk[1] and "+$100" in walk[2] and "+$300" in walk[3] and "+$130" in walk[4] and "−$180" in walk[5] and "29.7%" in walk[5],walk)
+        lst=lambda:page.locator("#whylist").inner_text()
+        ok(f"[{width}] being over, it opens on the Over list: bacon +$550, total +$550","Bacon" in lst() and lst().count("+$550")==2 and "1 product over — total" in lst(),lst())
+        box.locator(".chip",has_text="Under").click()
+        ok(f"[{width}] Under chip: eggs 'none' −$500, milk −$90, total −$590",lst().index("Eggs")<lst().index("Milk") and "none" in lst() and "−$500" in lst() and "−$90" in lst() and "2 products under — total" in lst() and lst().rstrip().endswith("−$590"),lst())
+        box.locator("table.why tr",has_text="Prices against").click()
+        ok(f"[{width}] tapping the Prices row lists bacon $25.00 to $27.50, +$100","$25.00" in lst() and "$27.50" in lst() and "+$100" in lst() and "on" in (box.locator(".chip",has_text="Prices").get_attribute("class") or ""),lst())
+        box.locator(".chip",has_text="No baseline").click()
+        ok(f"[{width}] No baseline chip: truffle oil, $300 spent","Truffle" in lst() and "$300" in lst() and "total spent" in lst(),lst())
+        over=page.evaluate("(()=>{const b=document.querySelector('#obmodal .box');return b.scrollWidth-b.clientWidth})()")
+        ok(f"[{width}] the modal does not scroll sideways",over<=0,over)
+        if SHOT:
+            box.locator(".chip",has_text="Over").click(); page.screenshot(path=f"{SHOT}-why-{width}.png")
+            box.locator(".chip",has_text="Under").click(); page.screenshot(path=f"{SHOT}-why-under-{width}.png")
+        box.locator(".chip",has_text="Over").click()
+        page.locator("#whylist tbody tr.click").first.click(); page.wait_for_selector(".wkc-plot")
+        ok(f"[{width}] tapping bacon closes the modal and opens its weeks",page.locator("#obmodal").count()==0 and "Bacon" in page.inner_text("#app"))
+        # keyboard, and the Order tab's tile (weekModel) opens the same thing
+        page.evaluate("go('order')"); page.wait_for_selector(".summary .tile.tap")
+        page.locator(".summary .tile.tap").focus(); page.keyboard.press("Enter"); page.wait_for_selector("#obmodal")
+        ok(f"[{width}] Enter on the Order tab's tile opens it too","$310 OVER" in page.inner_text("#obmodal .box").upper())
+        page.keyboard.press("Escape"); page.evaluate("closeModal()")
+        # ---- last week IS a baseline week: everything in line, only "November vs 30%" is left
+        page.evaluate("go(''); RANGE={kind:'week',off:-1,from:null,to:null}; renderFilters(); route()"); page.wait_for_selector(".summary .tile.tap")
+        P=page.evaluate(J); t=page.locator(".summary .tile").nth(1).inner_text()
+        ok(f"[{width}] last week (a baseline week): tally +$180 under, nothing over or under, the whole gap is November vs 30%","+$180" in t and near(P["gap"],-180) and not P["over"] and not P["under"] and not P["price"] and near(P["rows"]["base"],-180) and near(P["rows"]["other"],0) and abs(P["check"])<1e-6 and P["overlap"] and not P["countdown"],P)
+        page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); txt=page.inner_text("#obmodal .box")
+        ok(f"[{width}] ...and the modal says so","WHY THE TALLY IS $180 UNDER — LAST WEEK" in txt.upper() and "baseline period itself" in txt and page.locator("#whytot").inner_text()=="−$180" and page.locator("#whylist").count()==0,txt[:200])
+        page.evaluate("closeModal()")
+        # ---- December so far: books, income to date (1-5 Dec = $50,000), everything bought on the 2nd and 3rd
+        page.evaluate("setRangeKind('month')"); page.wait_for_function("document.querySelector('.summary').textContent.includes('December')")
+        M=page.evaluate(J)
+        ok(f"[{width}] December to date: $21,310 against 30% of $50,000 = $6,310 over, rows add up",near(M["I"],50000) and near(M["budget"],15000) and near(M["gap"],6310) and near(M["gap"],-M["tally"]) and abs(M["check"])<1e-6,M)
+        bac=[x for x in M["over"] if "Bacon" in x["d"]][0]; chk=[x for x in M["over"] if "Chicken" in x["d"]][0]
+        ok(f"[{width}] ...bacon supported 160/280,000 x 50,000 = 28.6, so 31.4 over, and red",near(bac["e"],50000*160/280000) and near(bac["o"],60-50000*160/280000) and bac["hot"],bac)
+        ok(f"[{width}] ...chicken's normal week reads $5,429 over five days' income, but is NOT red (Reports' rule)",near(chk["$"],(1900-50000*7600/280000)*10) and not chk["hot"],chk)
+        page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); txt=page.inner_text("#obmodal .box")
+        ok(f"[{width}] ...the modal warns it is measured against income to date","WHY THE TALLY IS $6,310 OVER — DECEMBER 2026" in txt.upper() and "income to date" in txt and "still running" in txt,txt[:160])
+        page.evaluate("closeModal()")
+        # ---- a range with no income has nothing to explain: the tile is not tappable
+        page.evaluate("RANGE={kind:'custom',off:0,from:'2026-03-02',to:'2026-03-08'}; renderFilters(); route()")
+        page.wait_for_function("document.querySelector('.summary').textContent.includes('02/03/2026')")
+        ok(f"[{width}] no income in the range: the tile is not tappable",page.locator(".summary .tile.tap").count()==0)
+        ok(f"[{width}] still no page errors",not errs,errs)
+        ctx.close()
+    b.close()
+print(f"\n{PASS} passed, {FAIL} failed"); sys.exit(1 if FAIL else 0)

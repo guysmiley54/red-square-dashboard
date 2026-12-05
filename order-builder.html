@@ -68,6 +68,9 @@
   .tile .v{font-size:26px;font-weight:700;font-family:var(--mono);line-height:1.15;margin-top:2px}
   .tile .sub{font-size:11px;color:var(--dim);margin-top:3px;line-height:1.45}
   .tile.over .v{color:var(--red)} .tile.good .v{color:var(--green)} .tile.amber .v{color:var(--amber)}
+  .tile.tap{cursor:pointer} .tile.tap:hover,.tile.tap:focus-visible{border-color:#9a9a96;outline:none}
+  .tile .whyhint{float:right;text-transform:none;letter-spacing:0;font-weight:600;color:var(--ink);text-decoration:underline dotted;margin-left:8px}
+  .why tr.sum td{border-top:2px solid var(--ink);border-bottom:none;font-weight:700}
   .bar{height:12px;border-radius:99px;background:#eee;overflow:hidden;display:flex;margin-top:8px}
   .bar i{display:block;height:100%}
   .bar .b1{background:var(--ink)} .bar .b2{background:#8a8a8a} .bar .b3{background:var(--red)}
@@ -214,7 +217,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v48-1010"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v49-1050"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -1438,6 +1441,7 @@ function go(h){ location.hash=h; route(); }
 function warnBar(){ return LOAD_WARN.length?`<div class="err"><b>Some data didn't load.</b><br>${LOAD_WARN.map(esc).join("<br>")}</div>`:""; }
 
 function summaryBar(m){
+  WHY_M=m;                    // what the middle tile explains when tapped (showWhy)
   if(!m.countdown) return booksBar(m);
   const b=Math.max(m.budget,1), seg=v=>Math.max(0,Math.min(100,v/b*100));
   const over=m.projected>m.budget&&m.budget>0;
@@ -1447,19 +1451,20 @@ function summaryBar(m){
      number being controlled; the COGS % last because it is the consequence of the other
      three rather than something you act on directly. */
   const when=m.period.short||m.period.label||"this week";
+  const tap=!!WK_BASELINE&&m.budget>0, hint=tap?`<span class="whyhint">why ›</span>`:"";
   return `<div class="summary">
     <div class="tile">
       <div class="k">${m.live?"Spent so far":"Spent"} — ${esc(when)}</div>
       <div class="v">${money0(m.cap.cogs)}</div>
       <div class="sub">${m.cap.n} invoice(s) captured${m.committed?` · ${money0(m.committed)} awaiting invoice`:""}${m.drafted?` · ${money0(m.drafted)} in drafts`:""}</div>
     </div>
-    <div class="tile ${over?"over":""}">
-${BV?`      <div class="k">Headroom after usual orders — ${esc(ENTITY)}</div>
+    <div class="tile ${over?"over":""} ${tap?"tap":""}"${whyTap(tap)}>
+${BV?`      <div class="k">Headroom after usual orders — ${esc(ENTITY)}${hint}</div>
       <div class="v">${m.budget>0?(m.remaining<0?"−":"")+money0(Math.abs(m.remaining)):"—"}</div>
       <div class="bar"><i class="b1" style="width:${seg(m.cap.cogs)}%"></i><i class="b2" style="width:${seg(m.committed)}%"></i><i class="b3" style="width:${seg(m.drafted)}%"></i><i class="b4" style="width:${seg(m.expected)}%"></i></div>
-      <div class="legend"><span class="l1">Invoiced ${money0(m.cap.cogs)}</span><span class="l2">Awaiting invoice ${money0(m.committed)}</span><span class="l3">Draft ${money0(m.drafted)}</span><span class="l4" style="cursor:pointer;text-decoration:underline dotted" onclick="showExpected()" title="Who's still expected this week">Usual still to come ${money0(m.expected)}</span></div>
-      <div class="sub">${money0(m.projected)} projected of ${money0(m.budget)} — ${TARGET_COGS_PCT}% of forecast income${m.catchup?` ${m.catchup.tally<0?"less":"plus"} ${money0(Math.abs(m.catchup.tally))} ${m.catchup.tally<0?"over":"under"} from ${fmtD(m.catchup.from)} – ${fmtD(m.catchup.to)}`:""}${over?" — <b style='color:var(--red)'>over</b>":""}</div>`:`      <div class="k">Left to spend — ${esc(ENTITY)}</div>
-      <div class="v">${m.budget>0?money0(m.remaining):"—"}</div>
+      <div class="legend"><span class="l1">Invoiced ${money0(m.cap.cogs)}</span><span class="l2">Awaiting invoice ${money0(m.committed)}</span><span class="l3">Draft ${money0(m.drafted)}</span><span class="l4" style="cursor:pointer;text-decoration:underline dotted" onclick="event.stopPropagation();showExpected()" title="Who's still expected this week">Usual still to come ${money0(m.expected)}</span></div>
+      <div class="sub">${money0(m.projected)} projected of ${money0(m.budget)} — ${TARGET_COGS_PCT}% of forecast income${m.catchup?` ${m.catchup.tally<0?"less":"plus"} ${money0(Math.abs(m.catchup.tally))} ${m.catchup.tally<0?"over":"under"} from ${fmtD(m.catchup.from)} – ${fmtD(m.catchup.to)}`:""}${over?" — <b style='color:var(--red)'>over</b>":""}</div>`:`      <div class="k">Left to spend — ${esc(ENTITY)}${hint}</div>
+      <div class="v">${m.budget>0?(m.remaining<0?"−":"")+money0(Math.abs(m.remaining)):"—"}</div>
       <div class="bar"><i class="b1" style="width:${seg(m.cap.cogs)}%"></i><i class="b2" style="width:${seg(m.committed)}%"></i><i class="b3" style="width:${seg(m.drafted)}%"></i></div>
       <div class="legend"><span class="l1">Invoiced ${money0(m.cap.cogs)}</span><span class="l2">Awaiting invoice ${money0(m.committed)}</span><span class="l3">Draft ${money0(m.drafted)}</span></div>
       <div class="sub">${money0(m.used)} of ${money0(m.budget)} — ${TARGET_COGS_PCT}% of forecast income${m.catchup?` ${m.catchup.tally<0?"less":"plus"} ${money0(Math.abs(m.catchup.tally))} ${m.catchup.tally<0?"over":"under"} from ${fmtD(m.catchup.from)} – ${fmtD(m.catchup.to)}`:""}${over?" — <b style='color:var(--red)'>over</b>":""}</div>`}
@@ -1487,8 +1492,8 @@ function booksBar(m){
       <div class="v">${money0(spent)}</div>
       <div class="sub">${m.cap.n} invoice(s)${m.committed?` · ${money0(m.committed)} awaiting invoice`:""}${m.live?" · to date":""}</div>
     </div>
-    <div class="tile ${m.sales.actual>0?(under?"good":"over"):""}">
-      <div class="k">Tally vs ${TARGET_COGS_PCT}% — ${esc(ENTITY)}</div>
+    <div class="tile ${m.sales.actual>0?(under?"good":"over"):""} ${WK_BASELINE&&m.sales.actual>0?"tap":""}"${whyTap(!!WK_BASELINE&&m.sales.actual>0)}>
+      <div class="k">Tally vs ${TARGET_COGS_PCT}% — ${esc(ENTITY)}${WK_BASELINE&&m.sales.actual>0?`<span class="whyhint">why ›</span>`:""}</div>
       <div class="v">${m.sales.actual>0?(under?"+":"−")+money0(Math.abs(m.tally)):"—"}</div>
       <div class="sub">${m.sales.actual>0?`${money0(m.allowed)} allowed at ${TARGET_COGS_PCT}% of income, ${money0(spent)} spent — <b>${under?"under":"over"}</b>${m.live?" so far":""}`:"needs income"}</div>
     </div>
@@ -2621,6 +2626,191 @@ function repOverCard(range,prods){
       more than Week. The arrow on Price is a price change against before the range — that part is the supplier's doing, not
       the order's.${O.noBase?` ${O.noBase} product${O.noBase===1?"":"s"} bought in the range ${O.noBase===1?"has":"have"} no baseline (new, or not bought in ${esc(WK_BASELINE.label)}) and ${O.noBase===1?"is":"are"} left out.`:""}${
       overlap?` Part of this range is the baseline period itself, where products match their baseline by definition.`:""} Tap a row for its weeks.</div></div>`;
+}
+
+/* ================= WHY THE TILE SAYS WHAT IT SAYS (v49, Adrian 6 Dec 2026) =================
+   "Left to spend is in negative. What if we clicked on it and it used the baseline to show what potentially
+   caused the overspend (or underspend) including summed totals to drive the point home."
+
+   The tile is spend less budget. This takes that one number apart using the baseline, and every row is a sum
+   so the rows ADD UP to the tile — nothing is left as "other, unexplained":
+
+     bought more      for each product with a baseline: (bought − supported) × the price paid this time, where
+     bought less      supported = this period's income × the product's baseline rate (WEEKLY BUYING AGAINST
+                      INCOME). Overs and unders are kept apart because their net hides both; a product with a
+                      baseline that was not bought at all is an under for its whole supported amount.
+     prices           supported × (price paid this time − price paid in the baseline period). Quantity is
+                      valued at today's price above, so a rise is counted here once and not as "buying more".
+     no baseline      spend on products that are new or were not bought in the baseline period, less what the
+                      baseline period itself spent on lines like that, scaled to this income.
+     not itemised     invoice totals less their product lines (GST, freight, fees, credits, supermarket runs),
+                      less the same thing from the baseline period scaled to this income.
+     commitments      orders awaiting an invoice, drafts, and (budget view) the usual orders still to come.
+     baseline vs 30%  the baseline period was not bought at exactly 30%. Buying to it to the unit still lands
+                      this far from the target, so it is shown rather than smeared over the products.
+     catch-up         only when the chip is on.
+
+   The identity, for the record: with e = income × rate, p = price now, b = baseline price, q = bought,
+   q·p = e·b + e·(p − b) + (q − e)·p for every baselined product; sum it, add the rest of the invoices and the
+   commitments, take off the budget, and the e·b terms are the baseline's own spend rate — which is the
+   "baseline vs 30%" row. whyGap returns `check`, the rows' sum less the gap; the tests hold it at zero.
+
+   Income is the tile's income: the whole-week forecast in a live week (so the Over list is the Reports
+   list's figures exactly), income to date for any other range. Open orders and drafts are not itemised
+   until their invoice lands, so their products read as under until then; the note says so. */
+let WHY_M=null, WHY_TAB=null, WHY_ALL=false;
+function whyGap(m,now){
+  const B=WK_BASELINE; if(!B||!m) return null;
+  const today=now||new Date(), range=m.period, s=+mid(range.start), e=+range.end;
+  const I=m.countdown?m.sales.forecast:m.sales.actual;
+  const spend=m.countdown?(m.proj?m.projected:m.used):m.cap.cogs+m.committed;
+  const budget=m.countdown?m.budget:m.allowed;
+  const G={I,spend,budget,gap:spend-budget,over:[],under:[],price:[],nobase:[],rows:null,check:0};
+  if(!(I>0)) return G;
+  /* The baseline weeks, by the same test weeklyUsage applies: a week with most of its sales days missing is
+     a hole in the feed, and is left out of both sides. */
+  const map=dailySales(SALES), bw=[];
+  let w0=weekStart(gvizDate(B.from)); if(fmtISO(w0)<B.from) w0=addD(w0,7);
+  for(let w=w0; fmtISO(addD(w,6))<=B.to; w=addD(w,7)){
+    let inc=0,days=0; for(let d=0;d<7;d++){ const v=map[fmtISO(addD(w,d))]; if(v!==undefined){ inc+=v; days++; } }
+    if(inc>0&&days>=5) bw.push({s:+w,e:+endOfDay(addD(w,6)),inc});
+  }
+  const IN=bw.reduce((a,o)=>a+o.inc,0), inBase=d=>bw.some(o=>d>=o.s&&d<=o.e);
+  const P={};
+  LINES.forEach(l=>{
+    if(!l.date||!(l.price>0)||!(l.qty>0)||FEE.test(l.desc)||!supActive(l.supplier)) return;
+    const d=+l.date, inR=d>=s&&d<=e, inB=inBase(d);
+    if(!inR&&!inB&&d>e) return;
+    const k=l.key||prodKey(l.supplier,l.code,l.desc,l.unit);
+    const p=P[k]||(P[k]={key:k,supplier:l.supplier,desc:l.desc,unit:l.unit,qty:0,spend:0,bq:0,bs:0,last:null,lastAt:-1});
+    if(inR){ p.qty+=l.qty; p.spend+=l.total; }
+    if(inB){ p.bq+=l.qty; p.bs+=l.total; }
+    if(d<=e&&d>=p.lastAt){ p.last=l; p.lastAt=d; p.desc=l.desc; p.unit=l.unit; }
+  });
+  const upto=m.countdown?e:Math.min(e,+endOfDay(today)), days=Math.max(1,Math.round((upto-s)/864e5));
+  const nW=Math.max(1,days/7), nRun=Math.max(1,Math.round(days/7));
+  /* Red is judged the way Reports judges it — against income including the rest of THIS week at its forecast —
+     so a month in progress does not paint a normal week's order red for arriving before its income. The
+     dollars still use the tile's income, because the tile is what is being explained. */
+  const Ihot=rangeIncome(range,today).income||I;
+  let A=0,U=0,PX=0,rBase=0,noNow=0,noN=0,linesNow=0,linesN=0;
+  Object.values(P).forEach(p=>{
+    if(!(p.qty>0)&&!(p.bq>0)) return;
+    linesNow+=p.spend; linesN+=p.bs;
+    const b=baselineFor(p.key);
+    if(!b||b.mode==="rolling"){ noN+=p.bs; if(p.qty>0){ noNow+=p.spend; G.nobase.push({p,dollars:p.spend}); } return; }
+    const last=p.last&&p.last.qty>0?p.last.total/p.last.qty:null;
+    const then=p.bq>0?p.bs/p.bq:last, pNow=p.qty>0?p.spend/p.qty:(last!=null?last:then);
+    if(then==null||pNow==null) return;      // a baseline with nothing bought in it cannot happen; belt and braces
+    const expect=I*b.rate, over=p.qty-expect, dollars=over*pNow, fx=expect*(pNow-then);
+    rBase+=b.rate*then; PX+=fx;
+    const r={p,mode:b.mode,expect,over,price:pNow,then,dollars,pct:expect>0?over/expect:null,
+      hot:p.qty-Ihot*b.rate>Math.max(WK_HOT*Ihot*b.rate,2*b.sd*Math.sqrt(nW))&&(b.mode!=="before"||p.qty>maxRun(b.hist,nRun,range))};
+    if(dollars>=0){ A+=dollars; if(dollars>=0.5) G.over.push(r); } else { U+=dollars; if(dollars<=-0.5) G.under.push(r); }
+    if(Math.abs(fx)>=0.5) G.price.push({p,then,now:pNow,expect,dollars:fx,pct:then>0?(pNow-then)/then:null});
+  });
+  let invN=0; INV.forEach(r=>{ if(r.date&&supActive(r.supplier)&&inBase(+r.date)) invN+=r.total; });
+  const nonNow=m.cap.cogs-linesNow, nonN=invN-linesN, rNB=IN>0?noN/IN:0, rNL=IN>0?nonN/IN:0, cB=rBase+rNB+rNL;
+  G.over.sort((a,b)=>b.dollars-a.dollars); G.under.sort((a,b)=>a.dollars-b.dollars);
+  G.price.sort((a,b)=>Math.abs(b.dollars)-Math.abs(a.dollars)); G.nobase.sort((a,b)=>b.dollars-a.dollars);
+  G.rows={over:A,under:U,price:PX,nobase:noNow-I*rNB,other:nonNow-I*rNL,committed:m.committed,
+          drafted:m.countdown?m.drafted:0,expected:m.countdown&&m.proj?m.expected:0,
+          base:(cB-TARGET_COGS_PCT/100)*I,catchup:m.countdown&&m.catchup?-m.catchup.tally:0};
+  G.check=Object.values(G.rows).reduce((a,v)=>a+v,0)-G.gap;
+  Object.assign(G,{noNow,noAllowed:I*rNB,nonNow,nonAllowed:I*rNL,basePct:cB*100,baseSpend:cB*I,baseWeeks:bw.length,
+    hot:G.over.filter(r=>r.hot),notBought:G.under.filter(r=>!(r.p.qty>0)).length,
+    overlap:fmtISO(range.start)<=B.to&&fmtISO(range.end)>=B.from});
+  return G;
+}
+/* The tile's own attributes: only tappable where there is something to explain. */
+function whyTap(on){ return on?` role="button" tabindex="0" onclick="showWhy(null)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showWhy(null)}" title="Tap for what is behind this number"`:""; }
+function whyAll(){ WHY_ALL=!WHY_ALL; showWhy(); }
+/* tab: null opens fresh (from the tile), a name switches the list, undefined redraws as it is. */
+function showWhy(tab){
+  const m=WHY_M, B=WK_BASELINE; if(!m||!B) return;
+  const old=document.querySelector("#obmodal .box"), keep=tab!==null&&old?old.scrollTop:0;
+  if(tab===null){ WHY_TAB=null; WHY_ALL=false; } else if(tab!==undefined&&tab!==WHY_TAB){ WHY_TAB=tab; WHY_ALL=false; }
+  const G=whyGap(m), when=m.period.short||m.period.label||"this week";
+  const close=`<div style="margin-top:12px"><a class="btn outline" onclick="closeModal()">Close</a></div>`;
+  if(!G.rows){ modal(`<div class="label">What is behind the number — ${esc(when)}</div>
+    <div class="note">No income recorded for ${esc(when)}, so there is nothing to measure the buying against.</div>${close}`); return; }
+  const R=G.rows, isOver=G.gap>0.5, so=m.live?" so far":"", bl=esc(B.label);
+  const sg=v=>Math.abs(v)<0.5?"$0":(v<0?"−":"+")+money0(Math.abs(v)), cl=v=>Math.abs(v)<0.5?"":v>0?"pos":"neg";
+  const n=(c,one,many)=>c+" "+(c===1?one:many||one+"s");
+  const title=m.countdown
+    ?(m.proj?(isOver?`Why ${esc(when)} is projected ${money0(G.gap)} over`:`Why there is ${money0(-G.gap)} of headroom — ${esc(when)}`)
+            :(isOver?`Why we are ${money0(G.gap)} over — ${esc(when)}`:`Why there is ${money0(-G.gap)} left to spend — ${esc(when)}`))
+    :`Why the tally is ${money0(Math.abs(G.gap))} ${G.gap>0?"over":"under"} — ${esc(when)}`;
+  const hotTot=G.hot.reduce((a,r)=>a+r.dollars,0), net=R.over+R.under;
+  const lead=`<div style="font-size:13px;line-height:1.55;margin:6px 0 4px">
+    ${money0(G.spend)} ${m.countdown?(m.proj?"projected":"spent or committed"):"spent"} against ${money0(G.budget)} —
+    ${TARGET_COGS_PCT}% of ${money0(G.I)} ${m.countdown?"forecast income":"income"+(m.live?" to date":"")}${R.catchup?`, ${R.catchup>0?"less":"plus"} ${money0(Math.abs(R.catchup))} catch-up`:""}.<br>
+    <b class="${net>0.5?"up":net<-0.5?"down":""}">The buying itself nets ${sg(net)} against ${bl}</b> — ${n(G.over.length,"product")} over (${sg(R.over)})
+    and ${G.under.length} under (${sg(R.under)})${so}.
+    ${G.hot.length?`<b class="up">${G.hot.length} ${G.hot.length===1?"is":"are"} over by more than ${G.hot.length===1?"its":"their"} normal swing: ${money0(hotTot)}.</b>`
+      :G.over.length?`None of the overs is beyond its normal swing, so they are mostly delivery timing.`:""}</div>`;
+  let tabs=[["over","Over",R.over,G.over.length],["under","Under",R.under,G.under.length],["price","Prices",R.price,G.price.length],["nobase","No baseline",G.noNow,G.nobase.length]].filter(t=>t[3]);
+  let cur=WHY_TAB&&tabs.some(t=>t[0]===WHY_TAB)?WHY_TAB:null;
+  if(!cur&&tabs.length){ const want=isOver?"over":"under"; cur=(tabs.find(t=>t[0]===want)||tabs[0])[0]; }
+  const row=(label,eg,v,key)=>`<tr${key&&tabs.some(t=>t[0]===key)?` class="click" onclick="showWhy('${key}')"`:""}><td>${key===cur?`<b>${label}</b>`:label}<span class="eg">${eg}</span></td><td class="n ${cl(v)}">${sg(v)}</td></tr>`;
+  const walk=`<table class="why"><tbody>
+    ${row("Bought more than income supports",`${n(G.over.length,"product")} over ${bl}'s rate${G.hot.length?` · ${G.hot.length} beyond ${G.hot.length===1?"its":"their"} normal swing, ${money0(hotTot)}`:""}`,R.over,"over")}
+    ${row("Bought less than income supports",`${n(G.under.length,"product")} under${so}${G.notBought?` · ${G.notBought} not bought at all`:""}`,R.under,"under")}
+    ${row(`Prices against ${bl}`,`the supported quantities at the prices paid this time, less the same at ${bl}'s prices`,R.price,"price")}
+    ${row("Products with no baseline",`${money0(G.noNow)} on ${n(G.nobase.length,"product")} new since ${bl} or not bought in it · ${bl}'s share for lines like these allows ${money0(G.noAllowed)}`,R.nobase,"nobase")}
+    ${row("GST, freight, fees and anything not itemised",`${money0(G.nonNow)} — invoice totals less their product lines · ${bl}'s share allows ${money0(G.nonAllowed)}`,R.other)}
+    ${R.committed>0.5?row("Orders awaiting their invoice","placed but not invoiced, so not itemised yet",R.committed):""}
+    ${R.drafted>0.5?row("Drafts","orders being built in this browser",R.drafted):""}
+    ${R.expected>0.5?row("Usual orders still to come","what the forecast still expects from regular suppliers this week",R.expected):""}
+    ${row(`${bl} itself against ${TARGET_COGS_PCT}%`,`the baseline's own buying works out to ${pct1(G.basePct)} of income — ${money0(G.baseSpend)} on this income against ${money0(G.I*TARGET_COGS_PCT/100)}`,R.base)}
+    ${Math.abs(R.catchup)>0.5?row("Catch-up",`this month's tally before ${fmtD(m.period.start)}, folded in by the catch-up chip`,R.catchup):""}
+    <tr class="sum"><td>${m.countdown?(m.proj?(isOver?"Projected over":"Headroom"):(isOver?"Over for the week":"Left to spend")):(G.gap>0?"Over":"Under")+` ${TARGET_COGS_PCT}% of income`}</td>
+      <td class="n ${cl(G.gap)}" id="whytot">${sg(G.gap)}</td></tr></tbody></table>`;
+  const dim=x=>`<span style="color:var(--dim);font-size:11px">${x}</span>`;
+  const open=r=>`class="click" onclick="closeModal();go('rprod::${encodeURIComponent(r.p.key)}')"`;
+  const cut=a=>WHY_ALL?a:a.slice(0,10);
+  /* before / after: how many always-visible columns sit either side of the one hide-sm column, so the footer
+     never has more cells than a phone is showing */
+  const foot=(label,v,before,after)=>`<tfoot><tr><td colspan="${before}"><b>${label}</b></td><td class="hide-sm"></td>${after?`<td colspan="${after}"></td>`:""}<td class="num ${v>0.5?"up":v<-0.5?"down":""}"><b>${sg(v)}</b></td></tr></tfoot>`;
+  let list="";
+  if(cur==="over"||cur==="under"){
+    const L=cur==="over"?G.over:G.under, tot=cur==="over"?R.over:R.under;
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">Bought</th><th class="num hide-sm">Supported</th><th class="num">${cur==="over"?"Over":"Under"}</th><th class="num">$</th></tr></thead>
+      <tbody>${cut(L).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num">${r.p.qty>0?qtyFmt(r.p.qty,r.p.unit):dim("none")}</td>
+        <td class="num hide-sm" style="color:var(--dim)">${qn(r.expect)}</td>
+        <td class="num">${qn(Math.abs(r.over))}${r.pct!=null&&r.p.qty>0?` <span class="hide-sm">${dim("("+pctS(r.pct)+")")}</span>`:""}</td>
+        <td class="num ${r.hot?"up":""}"${r.hot?` title="More than ${Math.round(WK_HOT*100)}% over and beyond its normal swing"`:""}><b>${sg(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      ${foot(`${n(L.length,"product")} ${cur==="over"?"over":"under"} — total`,tot,2,1)}</table>`;
+  } else if(cur==="price"){
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">${bl}</th><th class="num">Now</th><th class="num hide-sm">Change</th><th class="num">$</th></tr></thead>
+      <tbody>${cut(G.price).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num" style="color:var(--dim)">${money(r.then)}</td><td class="num">${money(r.now)}</td>
+        <td class="num hide-sm ${r.dollars>0?"up":"down"}">${r.pct!=null?pctS(r.pct):""}</td>
+        <td class="num"><b>${sg(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      ${foot(`${n(G.price.length,"price")} moved — total on the supported quantities`,R.price,3,0)}</table>`;
+  } else if(cur==="nobase"){
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">Bought</th><th class="num">Spent</th></tr></thead>
+      <tbody>${cut(G.nobase).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num">${qtyFmt(r.p.qty,r.p.unit)}</td><td class="num"><b>${money0(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="2"><b>${n(G.nobase.length,"product")} with no baseline — total spent</b></td><td class="num"><b>${money0(G.noNow)}</b></td></tr></tfoot></table>`;
+  }
+  const len={over:G.over.length,under:G.under.length,price:G.price.length,nobase:G.nobase.length}[cur]||0;
+  const chips=tabs.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px">
+    ${tabs.map(t=>`<span class="chip sm ${t[0]===cur?"on":""}" onclick="showWhy('${t[0]}')">${t[1]} ${t[0]==="nobase"?money0(t[2]):sg(t[2])}</span>`).join("")}
+    ${len>10?`<span class="chip sm" style="margin-left:auto" onclick="whyAll()">${WHY_ALL?"top 10":"all "+len}</span>`:""}</div>`:"";
+  modal(`<div class="label">${title}</div>${lead}${walk}${chips}${list}
+    <div class="note">Supported = this period's income × each product's rate in ${bl} (what was bought ÷ income). Dollars are at the
+      price paid this time; red is more than ${Math.round(WK_HOT*100)}% over and beyond that product's own normal swing. Every row is a
+      sum and the rows add up to the tile. Tap a row above to list what is in it, and a product for its weeks.
+      A short period is partly delivery timing — Friday's delivery is next week's breakfast — so a month says more than a week.${
+      m.live&&!m.countdown?` This range is still running and is measured against income to date, so anything bought for the days ahead reads as over until its income arrives.`:""}${
+      m.live&&m.countdown?` The week is measured against its whole forecast income, so early in the week most lines read as under simply because they have not been ordered yet.`:""}${
+      R.committed+R.drafted>0.5?` Orders awaiting an invoice and drafts are counted as dollars but not itemised, so their products read as under until the invoice lands.`:""}${
+      G.overlap?` Part of this range is the baseline period itself, where products match their baseline by definition.`:""}</div>${close}`);
+  if(keep){ const b2=document.querySelector("#obmodal .box"); if(b2) b2.scrollTop=keep; }
+  /* a row tapped at the top of a phone screen changes a list that is off the bottom of it */
+  if(typeof tab==="string"){ const l=document.getElementById("whylist"); if(l&&l.scrollIntoView) l.scrollIntoView({block:"nearest"}); }
 }
 
 function renderGroupDrill(group){
@@ -4100,13 +4290,18 @@ ${BV?`    <p>In the <b>current week</b> this is the countdown against the 30% ta
       and where COGS is projected to land. Spend is forecast the same way income is — the rest of the week is assumed to
       bring each supplier's usual deliveries — so the COGS % is a real projection on Monday, not a low number that climbs
       all week. If <b>Headroom</b> goes red we are on track to be over for the week. <b>catch-up</b> folds this month's over- or under-spend so
-      far into the week's envelope — use it after a heavy week to see what you have to claw back.</p>`:`    <p>In the <b>current week</b> this is the countdown against the 30% target: what has been spent, what is left to
+      far into the week's envelope — use it after a heavy week to see what you have to claw back.
+      <b>Tap the Headroom tile</b> for what is behind the number: which products were bought over or under what
+      income supports, price changes, and the rest, each as a total, adding up to the figure on the tile.</p>`:`    <p>In the <b>current week</b> this is the countdown against the 30% target: what has been spent, what is left to
       spend, income so far with a forecast for the rest of the week, and where COGS is projected to land. If
       <b>Left to spend</b> goes red we are over for the week. <b>catch-up</b> folds this month's over- or under-spend so
-      far into the week's envelope — use it after a heavy week to see what you have to claw back.</p>`}
+      far into the week's envelope — use it after a heavy week to see what you have to claw back.
+      <b>Tap the Left to spend tile</b> for what is behind the number: which products were bought over or under what
+      income supports, price changes, and the rest, each as a total, adding up to the figure on the tile.</p>`}
     <img src="help/cambridge/header-month.png" alt="The header for a month">
     <p>For <b>any other range</b> there is no forecast, just the books: what was spent, the <b>tally</b> against 30% of
-      income (green is under, red is over — the amount to claw back next period), income, and the actual COGS %.</p>
+      income (green is under, red is over — the amount to claw back next period), income, and the actual COGS %.
+      The tally tile taps open the same way.</p>
 
     <h2>Front page — suppliers by spend</h2>
     <img src="help/cambridge/front-page.png" alt="Suppliers by spend">
