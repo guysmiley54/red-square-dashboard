@@ -26,10 +26,18 @@ for i,d in enumerate([dt.date(2026,11,25),dt.date(2026,12,1),dt.date(2026,12,3)]
 for i,d in enumerate([dt.date(2026,6,10),dt.date(2026,7,8),dt.date(2026,8,5),dt.date(2026,9,2),dt.date(2026,9,30),dt.date(2026,10,28),dt.date(2026,11,25)]):
     inv.append([f"O{i}",iso(d),"180","180","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
     lines.append([f"O{i}","Olive Oil Drum 20L","180",SUP,C,"OIL20",2,"EACH","90.00"])
-# a lumpy line: a case of 12 every couple of months, none in November, one this week
+# a lumpy line: a case of 12 every couple of months, one of them in November, one this week
+for i,d in enumerate([dt.date(2026,6,15),dt.date(2026,8,10),dt.date(2026,10,5),dt.date(2026,11,16),dt.date(2026,12,2)]):
+    inv.append([f"W{i}",iso(d),"840","840","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
+    lines.append([f"W{i}","Sparkling NV 750ml","840",SUP,C,"SPARK",12,"EACH","70.00"])
+# the same pattern but NONE in November: no baseline, so never on the list
 for i,d in enumerate([dt.date(2026,6,15),dt.date(2026,8,17),dt.date(2026,10,19),dt.date(2026,12,2)]):
-    inv.append([f"W{i}",iso(d),"720","720","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
-    lines.append([f"W{i}","Sparkling NV 750ml","720",SUP,C,"SPARK",12,"EACH","60.00"])
+    inv.append([f"R{i}",iso(d),"600","600","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
+    lines.append([f"R{i}","Rose 750ml","600",SUP,C,"ROSE",12,"EACH","50.00"])
+# the line Adrian pointed at: bought once in October, nothing in November, again this week
+for i,(d,n) in enumerate([(dt.date(2026,10,19),6.04),(dt.date(2026,12,2),9.68)]):
+    inv.append([f"K{i}",iso(d),f"{n*13.95:.2f}",f"{n*13.95:.2f}","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
+    lines.append([f"K{i}","Chicken Breast S/Off",f"{n*13.95:.2f}",SUP,C,"CBSFL",n,"KG","13.95"])
 # Glenorchy must never count
 inv.append(["GX",iso(dt.date(2026,12,2)),"2700","2700","0",SUP,G,"Food","invoice","email","2026-12-02 09:00:00",""])
 lines.append(["GX","Bacon Rindless Middle 2.5kg","2700",SUP,G,"BACONRIND",100,"EACH","27.00"])
@@ -142,6 +150,14 @@ with sync_playwright() as pw:
         t3=page.inner_text("#app")
         ok(f"[{width}] ...and the tile says why","BASELINE RATE" in t3.upper() and "Bought too rarely in November 2026" in t3 and "by definition" not in t3,t3[t3.upper().find("BASELINE RATE"):][:200])
         if SHOT and width==1100: page.screenshot(path=f"{SHOT}-monthly.png",full_page=True)
+        # not bought in November: the page says there is no baseline and why
+        page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",page.evaluate("LINES.find(l=>/Rose/.test(l.desc)).key")); page.wait_for_selector(".wkc-plot")
+        t4=page.inner_text("#app")
+        ok(f"[{width}] rose's page says nothing was bought in November and falls back to Usual rate","Nothing was bought in November 2026, so it has no baseline" in t4 and "USUAL RATE" in t4.upper() and "BASELINE RATE" not in t4.upper() and page.locator(".wkc-plot .c.hot").count()==0)
+        page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",page.evaluate("LINES.find(l=>/Chicken/.test(l.desc)).key")); page.wait_for_selector(".wkc-plot")
+        t5=page.inner_text("#app")
+        ok(f"[{width}] chicken's page: no baseline, no line, nothing red","Nothing was bought in November 2026, so it has no baseline" in t5 and page.locator(".wkc-plot polyline").count()==0 and page.locator(".wkc-plot .c.hot").count()==0 and page.locator(".up",has_text="over").count()==0)
+        if SHOT and width==1100: page.screenshot(path=f"{SHOT}-chicken.png",full_page=True)
         # a product with three purchases: no usual rate, no line, no flags, no crash
         k2=page.evaluate("LINES.find(l=>/Hash/.test(l.desc)).key")
         page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",k2); page.wait_for_selector(".wkc-plot")
@@ -156,8 +172,8 @@ with sync_playwright() as pw:
         R=page.evaluate(J)
         Wb=page.evaluate("k=>{const W=weeklyUsage(k);return [W.live.qty,W.live.expect,W.live.income,W.live.hot]}",key)
         ok(f"[{width}] this week: bacon is the one red product, and it is listed first",len(R["rows"])==2 and "Bacon" in R["rows"][0][0] and R["rows"][0][5] and R["hot"]==1,R)
-        ok(f"[{width}] a case of wine is over (12 against about 1.5) and worth more dollars than bacon, but not red and listed after",
-           "Sparkling" in R["rows"][1][0] and R["rows"][1][3]>10 and R["rows"][1][4]>R["rows"][0][4] and not R["rows"][1][5] and R["rows"][1][6]=="before",R["rows"])
+        ok(f"[{width}] a case of wine is over (12 against about 2) and worth more dollars than bacon, but not red and listed after",
+           "Sparkling" in R["rows"][1][0] and R["rows"][1][3]>9 and R["rows"][1][4]>R["rows"][0][4] and not R["rows"][1][5] and R["rows"][1][6]=="before",R["rows"])
         kw=page.evaluate("LINES.find(l=>/Sparkling/.test(l.desc)).key")
         ok(f"[{width}] ...and its weeks are not red on the product page either",page.evaluate("k=>weeklyUsage(k).weeks.filter(o=>o.hot).length",kw)==0)
         two=page.evaluate("""k=>{const l=LINES.find(l=>l.key===k&&+l.date>=+new Date(2026,10,30)); LINES.push(Object.assign({},l));
@@ -166,11 +182,16 @@ with sync_playwright() as pw:
         ok(f"[{width}] two cases in one week is more than it has ever been bought: red, on both pages, and top of the list",two==[24,True,True,True],two)
         ok(f"[{width}] ...with the product page's own figures (62 bought, 40.3 supported, 21.7 over, $587)",
            R["rows"][0][1]==Wb[0] and abs(R["rows"][0][2]-Wb[1])<1e-6 and abs(R["income"]-Wb[2])<1e-6 and abs(R["rows"][0][4]-21.733*27)<1,[R,Wb])
-        ok(f"[{width}] the new product has no fixed baseline and is left out, and counted",R["noBase"]==1 and not any("Hash" in x[0] for x in R["rows"]),R)
+        ok(f"[{width}] the new product and the two not bought in November have no baseline: left out, and counted",R["noBase"]==3 and not any(re.search("Hash|Rose|Chicken",x[0]) for x in R["rows"]),R)
+        kc=page.evaluate("LINES.find(l=>/Chicken/.test(l.desc)).key"); kr=page.evaluate("LINES.find(l=>/Rose/.test(l.desc)).key")
+        C2=page.evaluate("k=>{const W=weeklyUsage(k);return [W.rate,W.skipped,W.weeks.filter(o=>o.hot).length,W.base&&W.base.mode]}",kc)
+        ok(f"[{width}] chicken (Oct and Dec only): no rate at all, nothing red, marked as skipped",C2[0] is None and C2[1] is True and C2[2]==0,C2)
+        R2=page.evaluate("k=>{const W=weeklyUsage(k);return [W.rate>0,W.skipped,W.weeks.filter(o=>o.hot).length,W.base.mode,fmtISO(W.base.to)]}",kr)
+        ok(f"[{width}] rose (cases, none in November): back on the running usual, and a case is still not red",R2==[True,True,0,"rolling","2026-11-01"],R2)
         tr=page.inner_text("#app")
         card=tr[tr.upper().find("TOP 10 OVER BASELINE"):]
         ok(f"[{width}] card says 1 product beyond its swing, worth $587, 2 over in all","1 product is over by more than its normal swing" in card and "$587" in card and "2 over in all" in card,card[:300])
-        ok(f"[{width}] card says what was left out and that this week is a forecast","1 product bought in the range has no fixed baseline yet" in card and "this week at its forecast" in card,card[-700:])
+        ok(f"[{width}] card says what was left out and that this week is a forecast","3 products bought in the range have no baseline (new, or not bought in November 2026) and are left out" in card and "this week at its forecast" in card,card[-700:])
         over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
         ok(f"[{width}] Reports: no sideways scroll",over<=0,over)
         if SHOT: page.screenshot(path=f"{SHOT}-reports-{width}.png",full_page=True)

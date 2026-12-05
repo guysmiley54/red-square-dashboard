@@ -214,7 +214,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v46-0950-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v47-1000-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2531,8 +2531,8 @@ function repCreepCard(range,prods){
    perfectly) and why red sorts first: on the live data a week had 198 products "over" and the top ten by
    dollars alone was half wine cases.
 
-   Left out: products with no fixed baseline (mode "rolling" or none — new since the baseline period), whose
-   benchmark still moves. The note says how many. */
+   Left out: products with no baseline (mode "rolling" or none — new since the baseline period, or not bought
+   in it at all), whose benchmark still moves or rests on a purchase or two. The note says how many. */
 let WK_BL={sig:"",m:{}};
 function baselineFor(key){
   const sig=LINES.length+"|"+SALES.length+"|"+fmtISO(new Date());
@@ -2602,7 +2602,7 @@ function repOverCard(range,prods){
       more than ${Math.round(WK_HOT*100)}% over and beyond that product's own normal swing — for something bought by the case now and then,
       more than it has ever been bought in a stretch this long. A short range is mostly delivery timing, so Month says
       more than Week. The arrow on Price is a price change against before the range — that part is the supplier's doing, not
-      the order's.${O.noBase?` ${O.noBase} product${O.noBase===1?"":"s"} bought in the range ${O.noBase===1?"has":"have"} no fixed baseline yet and ${O.noBase===1?"is":"are"} left out.`:""}${
+      the order's.${O.noBase?` ${O.noBase} product${O.noBase===1?"":"s"} bought in the range ${O.noBase===1?"has":"have"} no baseline (new, or not bought in ${esc(WK_BASELINE.label)}) and ${O.noBase===1?"is":"are"} left out.`:""}${
       overlap?` Part of this range is the baseline period itself, where products match their baseline by definition.`:""} Tap a row for its weeks.</div></div>`;
 }
 
@@ -3000,11 +3000,14 @@ function renderSupplierProducts(name){
 
    Three cases, reported as base.mode:
      "period"  bought in at least WK_BASE_MIN of the baseline weeks — the rate is the baseline period's.
-     "before"  bought too rarely in it (monthly drums of oil, spirits) for four weeks to mean anything —
+     "before"  bought in it, but too rarely (monthly drums of oil, spirits) for four weeks to mean anything —
                the rate is the item's whole history up to the END of the baseline period. Still fixed.
                These are the lumpy lines, so a week is only red when it also beats their biggest week.
-     "rolling" too little history by the end of the baseline period (a new product) — the old v44 rule,
-               first purchase up to WK_RECENT weeks ago. The only case that still moves.
+     "rolling" no baseline: NOTHING bought in the baseline period (v47 — Adrian, on a chicken line bought once
+               in October and once in December and flagged +837%: "0kg in the baseline, perhaps shouldn't be
+               shown?"), or too little history by the end of it (a new product). The old v44 rule, first
+               purchase up to WK_RECENT weeks ago, labelled "Usual rate"; it still moves, and these products
+               are left off the Reports list. base.skipped says it existed but was not bought in the period.
    The normal swing always comes from the long history (everything up to the end of the baseline period,
    around that history's own rate): four weeks is too few to say how much an item bounces.
 
@@ -3069,8 +3072,9 @@ function weeklyUsage(key,now){
   const period=done.filter(inB).filter(usable);
   const upTo=B?done.filter(o=>fmtISO(o.end)<=B.to).filter(usable):[];
   let base, mode, swingWk;
-  if(period.length>=WK_BASE_MIN&&period.filter(o=>o.qty>0).length>=WK_BASE_MIN){ base=period; mode="period"; swingWk=upTo; }
-  else if(upTo.length>=WK_MIN_BASE){ base=upTo; mode="before"; swingWk=upTo; }
+  const boughtIn=period.filter(o=>o.qty>0).length;
+  if(period.length>=WK_BASE_MIN&&boughtIn>=WK_BASE_MIN){ base=period; mode="period"; swingWk=upTo; }
+  else if(upTo.length>=WK_MIN_BASE&&boughtIn>0){ base=upTo; mode="before"; swingWk=upTo; }
   else { base=done.slice(0,Math.max(0,done.length-WK_RECENT)).filter(usable); mode="rolling"; swingWk=base; }
   const rate=(mode==="period"||base.length>=WK_MIN_BASE) ? rateOf(base) : null;
   /* Swing: how far a week normally lands from its own long-run rate. Measured around the long history's
@@ -3078,9 +3082,9 @@ function weeklyUsage(key,now){
   let sd=0;
   const sRate=rateOf(swingWk);
   if(rate!=null&&sRate!=null&&swingWk.length) sd=Math.sqrt(sum(swingWk,o=>Math.pow(o.qty-o.income*sRate,2))/swingWk.length);
-  /* Lumpy lines (v46). A case of wine every couple of months is "supported" at 1.3 bottles a week, so every
+  /* Lumpy lines (v46; v47 widened from "before" to every line not on the period's own rate). A case of wine every couple of months is "supported" at 1.3 bottles a week, so every
      case read as ten bottles over and well past a swing measured on weeks that are mostly zero — red, every
-     time, for buying it the way it has always been bought. For lines on the "before" rule a week must ALSO
+     time, for buying it the way it has always been bought. For lines not on the period's own rate a week must ALSO
      be more than was ever bought in any other week up to the end of the baseline period. Same idea as the
      ▲ on the supplier page (29 Sep: "beyond its own busiest recent week"). */
   const hist=B?done.filter(o=>fmtISO(o.end)<=B.to):[];
@@ -3092,7 +3096,7 @@ function weeklyUsage(key,now){
     o.expect=rate!=null&&o.ok?o.income*rate:null;
     o.diff=o.expect>0?(o.qty-o.expect)/o.expect:null;
     o.hot=o.expect!=null&&o.qty-o.expect>Math.max(WK_HOT*o.expect,2*sd)&&o.qty-o.expect>0
-          &&(mode!=="before"||o.qty>maxOther(o));
+          &&(mode==="period"||o.qty>maxOther(o));
   });
   let rec=null;
   if(recent.length){
@@ -3108,7 +3112,8 @@ function weeklyUsage(key,now){
                    : rec.diff<-Math.max(WK_HIGH,1.5*swing) ? "low" : "ok";
     }
   }
-  return {weeks,live,rate,sd,rec,hist,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end,mode}:null};
+  const skipped=mode==="rolling"&&!!B&&hist.some(o=>o.qty>0);
+  return {weeks,live,rate,sd,rec,hist,skipped,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end,mode}:null};
 }
 /* Quantity per $10k of income. Three significant figures whatever the item: bacon is 5.05, saffron 0.0031. */
 const per10k=r=>{ if(r==null) return "—"; const v=r*1e4; return v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v>=1?v.toFixed(2):String(+v.toPrecision(2)); };
@@ -3179,8 +3184,8 @@ function phWeekly(p){
       <div class="sub">${W.rate!=null?(
           mode==="period"?`Everything bought ÷ all income over the ${W.base.n} weeks ${fmtD(W.base.from)} to ${fmtD(W.base.to)}. Every week is measured against this.`
           :mode==="before"?`Bought too rarely in ${esc(WK_BASELINE.label)} to set a rate from that month, so this is everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks).`
-          :`Everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks). The last ${WK_RECENT} weeks are kept out, so a jump can't lift its own benchmark.`)
-        :`Needs ${WK_MIN_BASE} full weeks of buying older than the last ${WK_RECENT} before there is a usual to measure against.`}</div>
+          :`${W.skipped?`Nothing was bought in ${esc(WK_BASELINE.label)}, so it has no baseline — this is its running usual instead. `:""}Everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks). The last ${WK_RECENT} weeks are kept out, so a jump can't lift its own benchmark.`)
+        :`${W.skipped?`Nothing was bought in ${esc(WK_BASELINE.label)}, so it has no baseline. `:""}Needs ${WK_MIN_BASE} full weeks of buying older than the last ${WK_RECENT} before there is a usual to measure against.`}</div>
     </div>
   </div>`;
   const step=n>20?4:n>10?2:1;
@@ -4134,7 +4139,7 @@ ${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budge
     <p>Tap any product. <b>By week</b> is whether we are buying more of it than trade justifies: a bar for what was bought
       each week, and a line for what that week's income supports at the product's baseline rate (everything bought ÷ all
       income across ${esc(WK_BASELINE.label)}; a product bought too rarely that month uses its whole history up to the end
-      of it). The baseline stays put, so buying more for a few weeks can't raise its own benchmark. Bars riding above the line week after
+      of it, and one not bought at all that month has no baseline). The baseline stays put, so buying more for a few weeks can't raise its own benchmark. Bars riding above the line week after
       week is the signal; one tall bar after a short one is delivery timing. Tap a week for its deliveries and invoices.
       The tiles say it in units and dollars: how far over or under the last 4 weeks ran, and where this week stands against
       its forecast. A red ▲ under a bar is a week the unit price rose.
