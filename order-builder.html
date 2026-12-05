@@ -217,7 +217,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v49-1050"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v50-1110"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -3121,10 +3121,11 @@ function usualLineSpend(name,range){
    it. Nothing where the supplier has no history before the range. */
 function driversNote(name,prods,range){
   const u=usualLineSpend(name,range); if(!u.seen) return "";
+  DRV_NAME=name;              // what "break it down" opens (showDrivers)
   const spend=prods.reduce((a,p)=>a+p.spend,0), d=spend-u.scaled, sc=u.sc;
   const over=spend>u.scaled*1.1, under=spend<u.scaled*0.9;
   const usualTxt=`usual ${money0(u.scaled)} (${usualWords(u.U)})`;
-  if(!over&&!under) return `<div class="note" style="margin:0 0 10px"><b>About usual</b> — ${money0(spend)} against ${usualTxt}.</div>`;
+  if(!over&&!under) return `<div class="note" style="margin:0 0 10px"><b>About usual</b> — ${money0(spend)} against ${usualTxt}.${driversLink()}</div>`;
   /* Only products carrying an arrow are named: mid-week, those already past a whole normal week;
      on a finished range, those more than 10% over (or under) usual. New products never. */
   const pool=over?prods.filter(p=>p.up&&p.over>=DELTA_MIN).sort((a,b)=>b.over-a.over)
@@ -3138,7 +3139,108 @@ function driversNote(name,prods,range){
   return `<div id="drivers" style="font-size:13px;margin:0 0 10px;line-height:1.5">
     <b class="${over?"up":"down"}">${money0(Math.abs(d))} ${over?"over":"under"} usual</b> — ${money0(spend)} against ${usualTxt}.
     ${top.length?`${lead}: ${list}${rest?` and ${rest} more`:""}.`:""}
-    ${tail}</div>`;
+    ${tail}${driversLink()}</div>`;
+}
+/* ================= THE DRIVERS, IN FULL (v50, Adrian 6 Dec 2026) =================
+   The note above names three products and says "and 5 more". "Great to see this on the supplier view. Why
+   not drill down for more detail" — so the note opens this: every product behind the over- or under-usual
+   figure, in four piles that ADD UP to it.
+
+   Usual is the note's usual exactly (usualPlan: the same days of the last AVG_WEEKS weeks for a week or less,
+   the weekly rate scaled for anything longer), taken product by product, so the piles sum to the headline
+   to the cent — the note's own figure is the sum of every product's spend less the sum of every product's
+   usual, and this is the same subtraction done before adding up:
+
+     more      bought, and more than its usual                      spend − usual   (+)
+     extra     bought, with nothing in the usual weeks at all       all of it       (+)   new, or bought now and then
+     less      bought, and less than its usual                      spend − usual   (−)
+     missing   in the usual weeks, not bought this time             −usual          (−)
+
+   The note itself only NAMES products carrying an arrow (past a whole normal week, beyond their busiest
+   recent week); the lists here are everything, by dollars, with the arrow shown where it applies. So the
+   top of "more" can differ from the three in the sentence, by design. Price is not a fifth pile — a rise
+   is inside "more" — but what price changes came to is stated, and each row carries its change. */
+let DRV_NAME=null, DRV_TAB=null, DRV_ALL=false;
+function driversBreakdown(name,range){
+  const U=usualPlan(range), f=U.factor(AVG_WEEKS), s0=+mid(range.start), P={};
+  LINES.forEach(l=>{
+    if(l.supplier!==name||!l.date||!(l.price>0)||!(l.qty>0)||FEE.test(l.desc)||l.date>range.end) return;
+    const k=l.key||prodKey(l.supplier,l.code,l.desc,l.unit);
+    const p=P[k]||(P[k]={key:k,desc:l.desc,unit:l.unit,qty:0,spend:0,uQty:0,uSpend:0,seen:false,bought:false,at:-1});
+    const d=+l.date;
+    if(d>=s0){ p.bought=true; p.qty+=l.qty; p.spend+=l.total; }
+    else { p.seen=true; if(U.inWin(l.date,AVG_WEEKS)){ p.uQty+=l.qty*f; p.uSpend+=l.total*f; } }
+    if(d>=p.at){ p.at=d; p.desc=l.desc; p.unit=l.unit; }
+  });
+  const flags={}; rangeProducts(range).forEach(p=>{ if(p.supplier===name) flags[p.key]=p; });
+  const D={more:[],extra:[],less:[],missing:[],tot:{more:0,extra:0,less:0,missing:0},spend:0,usual:0,U,price:0,priceN:0};
+  Object.values(P).forEach(p=>{
+    D.spend+=p.spend; D.usual+=p.uSpend;
+    const g=p.bought?(p.uSpend>0?(p.spend>=p.uSpend?"more":"less"):"extra"):(p.uSpend>0?"missing":null);
+    if(!g) return;
+    p.diff=p.spend-p.uSpend; p.f=flags[p.key]||null; D.tot[g]+=p.diff;
+    if(Math.abs(p.diff)>=0.5) D[g].push(p);
+  });
+  Object.values(flags).forEach(p=>{ if(p.baseFromBefore&&Math.abs(p.extra)>=0.5){ D.price+=p.extra; D.priceN++; } });
+  D.more.sort((a,b)=>b.diff-a.diff); D.extra.sort((a,b)=>b.diff-a.diff);
+  D.less.sort((a,b)=>a.diff-b.diff); D.missing.sort((a,b)=>a.diff-b.diff);
+  D.gap=D.spend-D.usual; D.check=D.tot.more+D.tot.extra+D.tot.less+D.tot.missing-D.gap;
+  return D;
+}
+function driversLink(){ return ` <a id="drvlink" role="button" tabindex="0" style="font-weight:600;text-decoration:underline dotted;cursor:pointer;white-space:nowrap;color:var(--ink)" onclick="showDrivers(null)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showDrivers(null)}">break it down ›</a>`; }
+function drvAll(){ DRV_ALL=!DRV_ALL; showDrivers(); }
+/* tab: null opens fresh (from the note), a name switches the list, undefined redraws as it is. */
+function showDrivers(tab){
+  const name=DRV_NAME; if(!name) return;
+  const old=document.querySelector("#obmodal .box"), keep=tab!==null&&old?old.scrollTop:0;
+  if(tab===null){ DRV_TAB=null; DRV_ALL=false; } else if(tab!==undefined&&tab!==DRV_TAB){ DRV_TAB=tab; DRV_ALL=false; }
+  const range=reportRange(), D=driversBreakdown(name,range), T=D.tot, sc=D.U.sc;
+  const sg=v=>Math.abs(v)<0.5?"$0":(v<0?"−":"+")+money0(Math.abs(v)), cl=v=>Math.abs(v)<0.5?"":v>0?"pos":"neg";
+  const n=(c,one)=>c+" "+one+(c===1?"":"s");
+  const never=D.extra.filter(p=>!p.seen).length;
+  const tabs=[["more","More",T.more,D.more],["extra","Not usual",T.extra,D.extra],
+              ["less","Less",T.less,D.less],["missing","Not bought",T.missing,D.missing]].filter(t=>t[3].length);   // short: four of them on a phone
+  let cur=DRV_TAB&&tabs.some(t=>t[0]===DRV_TAB)?DRV_TAB:null;
+  if(!cur&&tabs.length){ const want=D.gap>=0?["more","extra"]:["less","missing"]; cur=(tabs.find(t=>want.indexOf(t[0])>=0)||tabs[0])[0]; }
+  const row=(key,label,eg,v)=>`<tr${tabs.some(t=>t[0]===key)?` class="click" onclick="showDrivers('${key}')"`:""}><td>${key===cur?`<b>${label}</b>`:label}<span class="eg">${eg}</span></td><td class="n ${cl(v)}">${sg(v)}</td></tr>`;
+  const walk=`<table class="why"><tbody>
+    ${row("more","Bought more than usual",n(D.more.length,"product"),T.more)}
+    ${row("extra","Not in the usual weeks",`${n(D.extra.length,"product")}${D.extra.length?" — "+[never?`${never} never bought from them before`:"",D.extra.length>never?`${D.extra.length-never} bought now and then`:""].filter(Boolean).join(", "):""}`,T.extra)}
+    ${row("less","Bought less than usual",n(D.less.length,"product"),T.less)}
+    ${row("missing","Usually bought, not this time",n(D.missing.length,"product"),T.missing)}
+    <tr class="sum"><td>${Math.abs(D.gap)<0.5?"Level with usual":D.gap>0?"Over usual":"Under usual"}</td><td class="n ${cl(D.gap)}" id="drvtot">${sg(D.gap)}</td></tr></tbody></table>`;
+  const dim=x=>`<span style="color:var(--dim);font-size:11px">${x}</span>`;
+  const cut=a=>DRV_ALL?a:a.slice(0,10);
+  const L=(tabs.find(t=>t[0]===cur)||[0,0,0,[]])[3], tot=T[cur]||0;
+  const open=p=>`class="click" onclick="closeModal();go('rprod::${encodeURIComponent(p.key)}')"`;
+  /* under the product's name: the arrow the supplier table gives it, and its price change, where there is one */
+  const sub=p=>{ const f=p.f, bits=[];
+    if(f&&f.up) bits.push(`<span class="up">▲ ${f.live?"past a normal week":"more than usual"}</span>`);
+    if(f&&f.down) bits.push(`<span class="down">▼ less than usual</span>`);
+    if(f&&f.baseFromBefore&&f.change!=null&&Math.abs(f.change)>=0.05) bits.push(`price ${creepChip(f)}`);
+    if(cur==="extra") bits.push(p.seen?"bought now and then":`<span class="pill">new</span>`);
+    return bits.length?`<br>${dim(bits.join(" · "))}`:""; };
+  const q=v=>String(Math.round(v*10)/10);
+  const list=!L.length?"":`<table id="drvlist"><thead><tr><th>Product</th>${cur==="missing"?"":`<th class="num">Bought</th>`}${cur==="extra"?"":`<th class="num">Usual</th>`}<th class="num">$</th></tr></thead>
+    <tbody>${cut(L).map(p=>`<tr ${open(p)}><td><b>${esc(p.desc)}</b>${sub(p)}</td>
+      ${cur==="missing"?"":`<td class="num">${qtyFmt(p.qty,p.unit)}</td>`}
+      ${cur==="extra"?"":`<td class="num" style="color:var(--dim)">${cur==="missing"?qtyFmt(Math.round(p.uQty*10)/10,p.unit):q(p.uQty)}</td>`}
+      <td class="num ${p.f&&p.f.up?"up":""}"><b>${sg(p.diff)}</b></td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="${cur==="missing"||cur==="extra"?2:3}"><b>${n(L.length,"product")} — total</b></td><td class="num ${tot>0.5?"up":tot<-0.5?"down":""}"><b>${sg(tot)}</b></td></tr></tfoot></table>`;
+  const chips=tabs.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px">
+    ${tabs.map(t=>`<span class="chip sm ${t[0]===cur?"on":""}" onclick="showDrivers('${t[0]}')">${t[1]} ${sg(t[2])}</span>`).join("")}
+    ${L.length>10?`<span class="chip sm" style="margin-left:auto" onclick="drvAll()">${DRV_ALL?"top 10":"all "+L.length}</span>`:""}</div>`:"";
+  modal(`<div class="label">${Math.abs(D.gap)<0.5?"Level with usual":`${money0(Math.abs(D.gap))} ${D.gap>0?"over":"under"} usual`} — ${esc(name)}</div>
+    <div style="font-size:13px;line-height:1.55;margin:6px 0 4px">${money0(D.spend)} in ${esc(range.label)} against usual ${money0(D.usual)} (${usualWords(D.U)}).
+      ${Math.abs(D.price)>=1?`<b class="${D.price>0?"up":"down"}">Price ${D.price>0?"rises":"drops"} on ${n(D.priceN,"product")} account for ${sg(D.price)} of it</b> — the rest is quantity.`:"None of it is price — it is all quantity."}</div>
+    ${walk}${chips}${list}
+    <div class="note">Usual is each product's own spend over ${D.U.short?`the same days of the last ${AVG_WEEKS} weeks`:`the ${AVG_WEEKS} full weeks before the range, scaled to its length`}, so the four
+      rows add up to the figure on the supplier page. ▲ is the same arrow the product table shows: more than a normal week and more than in any
+      single recent week. Price is measured against the last price paid before the range. Tap a row to list what is in it, and a product for its weeks.${
+      sc.live?` This range is still running, so a delivery that landed a day early or late shows here until it closes.`:""}</div>
+    <div style="margin-top:12px"><a class="btn outline" onclick="closeModal()">Close</a></div>`);
+  if(keep){ const b2=document.querySelector("#obmodal .box"); if(b2) b2.scrollTop=keep; }
+  if(typeof tab==="string"){ const l=document.getElementById("drvlist"); if(l&&l.scrollIntoView) l.scrollIntoView({block:"nearest"}); }
 }
 const deltaChip=p=>{
   if(p.isNew) return `<span class="up">+${money(p.spend)}</span> <span class="pill" title="never bought before this range">new</span>`;
@@ -4342,6 +4444,9 @@ ${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budge
     <p>Tap any supplier on the front page. A weekly or monthly statement to reconcile against theirs, every product we
       bought from them in the range with its price and any change, and the invoices themselves — tap one to see its
       lines. All for the range in the bar.</p>
+    <p>The line under the total says how far over or under usual the supplier is and names the products driving it.
+      Tap <b>break it down</b> for all of them: bought more than usual, not in the usual weeks at all, bought less,
+      and usually bought but not this time — four totals that add up to the figure, each with its list.</p>
     <p><b>When a supplier is ▲ on the front page</b>, this page says why. The line above the products is how far over
       usual the spend is so far, against the same days of the last 4 weeks, and the products doing it. A red <b>▲</b> after
       Qty means we have <i>already</i> bought more of it than in a whole normal week — an early delivery of the usual amount
