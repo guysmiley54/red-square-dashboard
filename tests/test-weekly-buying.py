@@ -26,6 +26,10 @@ for i,d in enumerate([dt.date(2026,11,25),dt.date(2026,12,1),dt.date(2026,12,3)]
 for i,d in enumerate([dt.date(2026,6,10),dt.date(2026,7,8),dt.date(2026,8,5),dt.date(2026,9,2),dt.date(2026,9,30),dt.date(2026,10,28),dt.date(2026,11,25)]):
     inv.append([f"O{i}",iso(d),"180","180","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
     lines.append([f"O{i}","Olive Oil Drum 20L","180",SUP,C,"OIL20",2,"EACH","90.00"])
+# a lumpy line: a case of 12 every couple of months, none in November, one this week
+for i,d in enumerate([dt.date(2026,6,15),dt.date(2026,8,17),dt.date(2026,10,19),dt.date(2026,12,2)]):
+    inv.append([f"W{i}",iso(d),"720","720","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
+    lines.append([f"W{i}","Sparkling NV 750ml","720",SUP,C,"SPARK",12,"EACH","60.00"])
 # Glenorchy must never count
 inv.append(["GX",iso(dt.date(2026,12,2)),"2700","2700","0",SUP,G,"Food","invoice","email","2026-12-02 09:00:00",""])
 lines.append(["GX","Bacon Rindless Middle 2.5kg","2700",SUP,G,"BACONRIND",100,"EACH","27.00"])
@@ -144,6 +148,55 @@ with sync_playwright() as pw:
         ok(f"[{width}] new product: says it needs more history, draws no line, flags nothing",
            "Needs 6 full weeks" in page.inner_text("#app") and "USUAL RATE" in page.inner_text("#app").upper() and page.locator(".wkc-plot polyline").count()==0 and page.locator(".wkc-plot .c.hot").count()==0)
         if SHOT and width==1100: page.screenshot(path=f"{SHOT}-new.png",full_page=True)
+        # ---- Reports: Top 10 over baseline (v46)
+        page.evaluate("go('reports')"); page.wait_for_function("document.getElementById('app').innerText.toUpperCase().includes('TOP 10 OVER BASELINE')")
+        J="""()=>{const r=reportRange(), O=overBaseline(r,rangeProducts(r));
+           return {income:O.I.income,live:O.I.live,days:O.I.days,missing:O.I.missing,noBase:O.noBase,hot:O.hot.length,
+             rows:O.rows.map(x=>[x.p.desc,x.p.qty,x.expect,x.over,x.dollars,x.hot,x.mode])}}"""
+        R=page.evaluate(J)
+        Wb=page.evaluate("k=>{const W=weeklyUsage(k);return [W.live.qty,W.live.expect,W.live.income,W.live.hot]}",key)
+        ok(f"[{width}] this week: bacon is the one red product, and it is listed first",len(R["rows"])==2 and "Bacon" in R["rows"][0][0] and R["rows"][0][5] and R["hot"]==1,R)
+        ok(f"[{width}] a case of wine is over (12 against about 1.5) and worth more dollars than bacon, but not red and listed after",
+           "Sparkling" in R["rows"][1][0] and R["rows"][1][3]>10 and R["rows"][1][4]>R["rows"][0][4] and not R["rows"][1][5] and R["rows"][1][6]=="before",R["rows"])
+        kw=page.evaluate("LINES.find(l=>/Sparkling/.test(l.desc)).key")
+        ok(f"[{width}] ...and its weeks are not red on the product page either",page.evaluate("k=>weeklyUsage(k).weeks.filter(o=>o.hot).length",kw)==0)
+        two=page.evaluate("""k=>{const l=LINES.find(l=>l.key===k&&+l.date>=+new Date(2026,10,30)); LINES.push(Object.assign({},l));
+           const r=reportRange(), O=overBaseline(r,rangeProducts(r)), x=O.rows.find(x=>x.p.key===k), live=weeklyUsage(k).live.hot; LINES.length-=1; WK_BL={sig:"",m:{}};
+           return [x.p.qty,x.hot,live,O.rows[0].p.key===k]}""",kw)
+        ok(f"[{width}] two cases in one week is more than it has ever been bought: red, on both pages, and top of the list",two==[24,True,True,True],two)
+        ok(f"[{width}] ...with the product page's own figures (62 bought, 40.3 supported, 21.7 over, $587)",
+           R["rows"][0][1]==Wb[0] and abs(R["rows"][0][2]-Wb[1])<1e-6 and abs(R["income"]-Wb[2])<1e-6 and abs(R["rows"][0][4]-21.733*27)<1,[R,Wb])
+        ok(f"[{width}] the new product has no fixed baseline and is left out, and counted",R["noBase"]==1 and not any("Hash" in x[0] for x in R["rows"]),R)
+        tr=page.inner_text("#app")
+        card=tr[tr.upper().find("TOP 10 OVER BASELINE"):]
+        ok(f"[{width}] card says 1 product beyond its swing, worth $587, 2 over in all","1 product is over by more than its normal swing" in card and "$587" in card and "2 over in all" in card,card[:300])
+        ok(f"[{width}] card says what was left out and that this week is a forecast","1 product bought in the range has no fixed baseline yet" in card and "this week at its forecast" in card,card[-700:])
+        over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
+        ok(f"[{width}] Reports: no sideways scroll",over<=0,over)
+        if SHOT: page.screenshot(path=f"{SHOT}-reports-{width}.png",full_page=True)
+        # December so far: 1-6 Dec only, so Monday 30 Nov's 8 packs are not in it
+        page.evaluate("setRangeKind('month')"); page.wait_for_function("document.getElementById('app').innerText.toUpperCase().includes('TOP 10 OVER BASELINE')")
+        M=page.evaluate(J)
+        ok(f"[{width}] December so far: bacon 54 bought over 6 days, income stops at this Sunday","Bacon" in M["rows"][0][0] and M["rows"][0][1]==54 and M["days"]==6 and M["live"] and 60000<M["income"]<80000,M)
+        ok(f"[{width}] ...over by 54 less what that income supports",abs(M["rows"][0][3]-(54-M["income"]*4.923152e-4))<0.01 and 12<M["rows"][0][3]<26,M)
+        # the baseline month itself: bacon matches by definition, so it must not be listed; the note says why
+        page.evaluate("RANGE={kind:'custom',off:0,from:'2026-11-02',to:'2026-11-29'}; renderFilters(); route()")
+        page.wait_for_function("document.getElementById('app').innerText.includes('baseline period itself')")
+        N=page.evaluate(J)
+        ok(f"[{width}] November itself: bacon is not over its own baseline, nothing is red",not any("Bacon" in x[0] for x in N["rows"]) and N["hot"]==0 and not N["live"] and abs(N["income"]-333120)<1,N)
+        # a past week: w/c 24 Aug was the 56-pack week the product page marks red
+        page.evaluate("RANGE={kind:'custom',off:0,from:'2026-08-24',to:'2026-08-30'}; renderFilters(); route()")
+        page.wait_for_function("document.getElementById('app').innerText.includes('24/08/2026')")
+        A=page.evaluate(J)
+        ok(f"[{width}] w/c 24 Aug: bacon 56 against 40.3, red — same as the product page",len(A["rows"])>=1 and "Bacon" in A["rows"][0][0] and A["rows"][0][1]==56 and A["rows"][0][5] and abs(A["rows"][0][3]-(56-81771*4.923152e-4))<0.01,A)
+        # a range with no income at all cannot be judged
+        page.evaluate("RANGE={kind:'custom',off:0,from:'2026-03-02',to:'2026-03-08'}; renderFilters(); route()")
+        page.wait_for_function("document.getElementById('app').innerText.includes('nothing to measure buying against')")
+        ok(f"[{width}] a range with no income says so instead of listing",True)
+        # tapping a row opens the product
+        page.evaluate("setRangeKind('week')"); page.wait_for_selector("text=Top 10 over baseline")
+        page.locator(".card",has_text="Top 10 over baseline").locator("tbody tr.click").first.click(); page.wait_for_selector(".wkc-plot")
+        ok(f"[{width}] tapping the row opens bacon's weeks","Bacon" in page.inner_text("#app") and "THIS WEEK SO FAR" in page.inner_text("#app").upper())
         ok(f"[{width}] still no page errors",not errs,errs)
         ctx.close()
     b.close()
