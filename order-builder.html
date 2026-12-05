@@ -214,7 +214,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v47-1000"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v48-1010"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2571,14 +2571,30 @@ function overBaseline(range,prods,now){
   rows.sort((a,b)=>(b.hot-a.hot)||b.dollars-a.dollars);
   return {I,rows,noBase,hot:rows.filter(r=>r.hot)};
 }
+/* Sorting (v48, Adrian 6 Dec: "sortable by clicking column headings would be helpful" — he was looking at
+   pecans in red at $76 above chicken, not red, at $346). The default stays red first then dollars; a heading
+   sorts EVERY product that is over by that column and the table shows the first ten of that order, so
+   "$ over" is the money view regardless of red. "red first" puts it back; "all" lists the lot. */
+let OVER_SORT=null, OVER_ALL=false;
+function sortOver(k){ if(OVER_SORT&&OVER_SORT.key===k) OVER_SORT.dir*=-1; else OVER_SORT={key:k,dir:k==="name"||k==="sup"?1:-1}; route(); }
+function resetOverSort(){ OVER_SORT=null; route(); }
+function toggleOverAll(){ OVER_ALL=!OVER_ALL; route(); }
 function repOverCard(range,prods){
   if(!WK_BASELINE) return "";
-  const head=`<div class="label">Top 10 over baseline — in range</div>`;
   const O=overBaseline(range,prods), I=O.I;
+  const head=`<div class="label">Top 10 over baseline — in range
+    ${O.rows.length?`<span style="float:right;display:flex;gap:5px">
+      <span class="chip sm ${OVER_SORT?"":"on"}" onclick="resetOverSort()" title="Red first, then biggest dollars">red first</span>
+      ${O.rows.length>10?`<span class="chip sm ${OVER_ALL?"on":""}" onclick="toggleOverAll()">${OVER_ALL?"top 10":"all "+O.rows.length}</span>`:""}</span>`:""}</div>`;
   if(!(I.income>0)||(I.past>0&&I.missing/I.past>2/7))
     return `<div class="card">${head}<div class="note">${I.income>0?`${I.missing} of the ${I.past} days gone in ${esc(range.label)} have no income recorded, so there is nothing sound to measure buying against.`
       :`No income recorded for ${esc(range.label)}, so there is nothing to measure buying against.`}</div></div>`;
-  const top=O.rows.slice(0,10), hotTot=O.hot.reduce((s,r)=>s+r.dollars,0);
+  const K={name:r=>r.p.desc.toLowerCase(),sup:r=>r.p.supplier.toLowerCase(),qty:r=>r.p.qty,expect:r=>r.expect,over:r=>r.over,dollars:r=>r.dollars,price:r=>r.p.price};
+  const list=O.rows.slice();
+  if(OVER_SORT&&K[OVER_SORT.key]){ const fn=K[OVER_SORT.key];
+    list.sort((a,b)=>{const x=fn(a),y=fn(b);return (x<y?-1:x>y?1:0)*OVER_SORT.dir||b.dollars-a.dollars;}); }
+  const th=(k,l,cls)=>`<th class="s ${cls||""} ${OVER_SORT&&OVER_SORT.key===k?"act":""}" onclick="sortOver('${k}')">${l}${OVER_SORT&&OVER_SORT.key===k?(OVER_SORT.dir<0?" ▼":" ▲"):""}</th>`;
+  const top=OVER_ALL?list:list.slice(0,10), hotTot=O.hot.reduce((s,r)=>s+r.dollars,0);
   const overlap=fmtISO(range.start)<=WK_BASELINE.to&&fmtISO(range.end)>=WK_BASELINE.from;   // ISO dates compare as text
   const units=r=>qn(r.over)+(r.p.unit?` <span style="color:var(--dim);font-size:11px">${esc(r.p.unit)}</span>`:"");
   return `<div class="card">${head}
@@ -2586,8 +2602,8 @@ function repOverCard(range,prods){
         ?`<b class="up">${O.hot.length}</b> product${O.hot.length===1?" is":"s are"} over by more than ${O.hot.length===1?"its":"their"} normal swing, worth <b class="up">${money0(hotTot)}</b> in ${esc(range.label)}.`
         :`Nothing is over by more than its normal swing in ${esc(range.label)}.`}
         ${O.rows.length>O.hot.length?`<span style="color:var(--dim)">${O.rows.length} over in all — the rest is within what delivery timing explains.</span>`:""}</div>
-      <table><thead><tr><th>Product</th><th class="hide-sm">Supplier</th><th class="num">Bought</th>
-        <th class="num hide-sm">Supported</th><th class="num">Over</th><th class="num">$ over</th><th class="num hide-sm">Price</th></tr></thead>
+      <table><thead><tr>${th("name","Product")}${th("sup","Supplier","hide-sm")}${th("qty","Bought","num")}
+        ${th("expect","Supported","num hide-sm")}${th("over","Over","num")}${th("dollars","$ over","num")}${th("price","Price","num hide-sm")}</tr></thead>
       <tbody>${top.map(r=>`<tr class="click" onclick="go('rprod::${encodeURIComponent(r.p.key)}')">
         <td><b>${esc(r.p.desc)}</b></td>
         <td class="hide-sm" style="color:var(--dim)">${esc(r.p.supplier)}</td>
@@ -2598,7 +2614,8 @@ function repOverCard(range,prods){
         <td class="num hide-sm">${money(r.p.price)} ${creepChip(r.p)}</td></tr>`).join("")}</tbody></table>`
       :`<div class="note">Nothing bought in ${esc(range.label)} is over its baseline.</div>`}
     <div class="note">Over = bought in the range, less what the range's income (${money0(I.income)}${I.live?", this week at its forecast":""}) supports at
-      each product's baseline rate (${esc(WK_BASELINE.label)}). Red first, then by dollars, at the price paid in the range. Red is
+      each product's baseline rate (${esc(WK_BASELINE.label)}). Red first, then by dollars, at the price paid in the range — tap a
+      column heading to sort by it instead. Red is about the product's own pattern, not the dollars: it is
       more than ${Math.round(WK_HOT*100)}% over and beyond that product's own normal swing — for something bought by the case now and then,
       more than it has ever been bought in a stretch this long. A short range is mostly delivery timing, so Month says
       more than Week. The arrow on Price is a price change against before the range — that part is the supplier's doing, not
@@ -4121,7 +4138,8 @@ ${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budge
       the range. <b>Top 10 sold</b>: by revenue or by units, with units per trading day and the same arrow against the
       usual. <b>Top 10 over baseline</b>: the products we have bought more of than the range's income
       supports. Red means well over and beyond that product's normal week-to-week swing, and those come first,
-      biggest dollars at the top; the rest is usually delivery timing. Tap one for its weeks. <b>Price creep</b>, further down, is which price rises
+      biggest dollars at the top; the rest is usually delivery timing. Tap a column heading to sort by it — <b>$ over</b>
+      is the straight money view. Tap one for its weeks. <b>Price creep</b>, further down, is which price rises
       are actually costing money, in dollars — the top row is the phone call worth making.</p>
 
     <h2>A supplier's page</h2>

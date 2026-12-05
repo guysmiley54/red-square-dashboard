@@ -192,6 +192,24 @@ with sync_playwright() as pw:
         card=tr[tr.upper().find("TOP 10 OVER BASELINE"):]
         ok(f"[{width}] card says 1 product beyond its swing, worth $587, 2 over in all","1 product is over by more than its normal swing" in card and "$587" in card and "2 over in all" in card,card[:300])
         ok(f"[{width}] card says what was left out and that this week is a forecast","3 products bought in the range have no baseline (new, or not bought in November 2026) and are left out" in card and "this week at its forecast" in card,card[-700:])
+        # sortable headings (v48): default is red first; "$ over" is the money view; "red first" puts it back
+        oc=page.locator(".card",has_text="Top 10 over baseline")
+        first=lambda: oc.locator("tbody tr.click td").first.inner_text()
+        ok(f"[{width}] default order: bacon (red) above the wine case","Bacon" in first(),first())
+        oc.locator("th",has_text="$ over").click()
+        ok(f"[{width}] tap $ over: biggest dollars first, so the wine case leads, and the heading shows ▼","Sparkling" in first() and "▼" in oc.locator("th.act").inner_text(),first())
+        oc.locator("th",has_text="$ over").click()
+        ok(f"[{width}] tap again: smallest first","Bacon" in first() and "▲" in oc.locator("th.act").inner_text(),first())
+        oc.locator("th",has_text="Product").click()
+        ok(f"[{width}] tap Product: alphabetical","Bacon" in first() and "PRODUCT" in oc.locator("th.act").inner_text().upper(),first())
+        oc.locator("th",has_text="$ over").click(); oc.get_by_text("red first",exact=True).click()
+        ok(f"[{width}] red first chip restores the default","Bacon" in first() and oc.locator("th.act").count()==0,first())
+        many=page.evaluate("""()=>{const r=reportRange(), pr=rangeProducts(r), b=pr.find(p=>/Bacon/.test(p.desc)), real=overBaseline;
+           overBaseline=(R,P,n)=>{const O=real(R,P,n), x=O.rows.find(q=>q.p.key===b.key); O.rows=Array.from({length:14},(_,i)=>Object.assign({},x,{dollars:x.dollars-i})); return O;};
+           route(); const c=[...document.querySelectorAll('.card')].find(e=>/Top 10 over baseline/i.test(e.innerText)); const n10=c.querySelectorAll('tbody tr.click').length, chip=/all 14/i.test(c.innerText);
+           toggleOverAll(); const c2=[...document.querySelectorAll('.card')].find(e=>/Top 10 over baseline/i.test(e.innerText)); const n14=c2.querySelectorAll('tbody tr.click').length;
+           toggleOverAll(); overBaseline=real; route(); return [n10,chip,n14];}""")
+        ok(f"[{width}] with 14 over: ten shown, an 'all 14' chip, and all 14 when tapped",many==[10,True,14],many)
         over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
         ok(f"[{width}] Reports: no sideways scroll",over<=0,over)
         if SHOT: page.screenshot(path=f"{SHOT}-reports-{width}.png",full_page=True)
