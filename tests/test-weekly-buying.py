@@ -1,0 +1,118 @@
+"""Runs the real page in Chromium against a fake gviz server carrying the bacon deliveries and the
+weekly income read off the live page on 6 Dec 2026, with the clock pinned to that morning."""
+import sys, datetime as dt, json, re
+from urllib.parse import urlparse, parse_qs
+from playwright.sync_api import sync_playwright
+FILE=sys.argv[1]; SHOT=sys.argv[2] if len(sys.argv)>2 else None
+C="Red Square Cambridge"; L="Luma Kitchen"; G="Red Square Glenorchy"; SUP="Southern Foodservice Pty Ltd"
+deliv="""04/12/2026 30|02/12/2026 24|30/11/2026 8|27/11/2026 12|25/11/2026 16|23/11/2026 12|20/11/2026 10|18/11/2026 24|16/11/2026 12|13/11/2026 12|11/11/2026 24|09/11/2026 6|06/11/2026 18|04/11/2026 18|30/10/2026 16|28/10/2026 24|23/10/2026 20|21/10/2026 18|16/10/2026 28|13/10/2026 16|09/10/2026 24|07/10/2026 24|02/10/2026 20|30/09/2026 16|24/09/2026 24|18/09/2026 18|16/09/2026 20|14/09/2026 12|10/09/2026 20|08/09/2026 20|03/09/2026 16|01/09/2026 30|30/08/2026 8|27/08/2026 18|26/08/2026 30|21/08/2026 18|19/08/2026 24|14/08/2026 20|12/08/2026 18|07/08/2026 32|04/08/2026 12|31/07/2026 12|29/07/2026 24|28/07/2026 12|24/07/2026 12|22/07/2026 24|17/07/2026 8|15/07/2026 36|10/07/2026 20|08/07/2026 24|03/07/2026 16|01/07/2026 20|29/06/2026 8|26/06/2026 12|24/06/2026 18|17/06/2026 24|12/06/2026 20|10/06/2026 24|05/06/2026 16|03/06/2026 18"""
+deliv=[(dt.datetime.strptime(a,"%d/%m/%Y").date(),int(b)) for a,b in (x.split() for x in deliv.split("|"))]
+weekly={"2026-04-13":79343,"2026-04-20":91243,"2026-04-27":82787,"2026-05-04":85122,"2026-05-11":75549,"2026-05-18":79474,"2026-05-25":79524,"2026-06-01":81674,"2026-06-08":82431,"2026-06-15":77007,"2026-06-22":77748,"2026-06-29":79129,"2026-07-06":82682,"2026-07-13":82429,"2026-07-20":83487,"2026-07-27":81636,"2026-08-03":77808,"2026-08-10":77790,"2026-08-17":78903,"2026-08-24":81771,"2026-08-31":90532,"2026-09-07":71593,"2026-09-14":76843,"2026-09-21":75999,"2026-09-28":77727,"2026-10-05":87070,"2026-10-12":86680,"2026-10-19":76579,"2026-10-26":77392,"2026-11-02":77620,"2026-11-09":82535,"2026-11-16":84866,"2026-11-23":88099}
+q=lambda v:'"'+str(v).replace('"','""')+'"'
+csv=lambda head,rows:"\n".join(",".join(q(c) for c in r) for r in [head]+rows)
+iso=lambda d:d.isoformat()
+inv=[]; lines=[]
+for i,(d,n) in enumerate(deliv):
+    num=f"56{i:05d}"
+    inv.append([num,iso(d),f"{n*27+50:.2f}",f"{n*27+50:.2f}","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00","https://drive.google.com/file/d/x"+num])
+    lines.append([num,"Bacon Rindless Middle 2.5kg",f"{n*27:.2f}",SUP,C,"BACONRIND",n,"EACH","27.00"])
+    lines.append([num,"Delivery Fee","50.00",SUP,C,"",1,"ea","50.00"])
+# a product bought three times only: no usual rate yet
+for i,d in enumerate([dt.date(2026,11,25),dt.date(2026,12,1),dt.date(2026,12,3)]):
+    inv.append([f"N{i}",iso(d),"100","100","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
+    lines.append([f"N{i}","New Hash Brown 1kg","100",SUP,C,"HB1",5,"ctn","20.00"])
+# Glenorchy must never count
+inv.append(["GX",iso(dt.date(2026,12,2)),"2700","2700","0",SUP,G,"Food","invoice","email","2026-12-02 09:00:00",""])
+lines.append(["GX","Bacon Rindless Middle 2.5kg","2700",SUP,G,"BACONRIND",100,"EACH","27.00"])
+TABS={
+ "Invoices":csv(["invoice_number","invoice_date","total","subtotal","gst","supplier","venue","category","type","source","scanned","pdf_url"],inv),
+ "InvoiceLines":csv(["invoice_number","description","line_total","supplier","venue","item_code","qty","unit","unit_price"],lines),
+ "SupplierConfig":csv(["supplier","merge_into","group","active"],[[SUP,"","Food","yes"]]),
+ "ProductMerge":csv(["supplier","match","into"],[]),
+ "ManualPurchases":csv(["date","shop","venue","amount"],[]),
+ "Sales":csv(["Date","Venue","Sales","Wages"],[[(dt.date.fromisoformat(k)+dt.timedelta(days=6)).strftime("%d/%m/%Y"),C,f"{v:.2f}","0"] for k,v in weekly.items() if k<"2026-08-03"]),
+}
+feed=[]
+for k,v in weekly.items():
+    if k<"2026-08-03": continue
+    for d in range(7):
+        day=dt.date.fromisoformat(k)+dt.timedelta(days=d)
+        feed.append([iso(day),C,f"{v*0.8/7:.2f}"]); feed.append([iso(day),L,f"{v*0.2/7:.2f}"]); feed.append([iso(day),G,"5000"])
+for d in range(6):   # this week, Mon-Sat: 70,193 so far, Sunday still to come
+    day=dt.date(2026,11,30)+dt.timedelta(days=d); feed.append([iso(day),C,f"{70193/6:.2f}"])
+FEED=csv(["date","venue","sales"],feed)
+def serve(url):
+    u=urlparse(url); qs=parse_qs(u.query); sheet=qs.get("sheet",[""])[0]
+    if sheet=="SalesFeed": return FEED
+    return TABS.get(sheet,TABS["Invoices"])   # the gviz trap: unknown tab answers with the first sheet
+PASS=FAIL=0
+def ok(name,cond,extra=None):
+    global PASS,FAIL
+    if cond: PASS+=1; print("  ok   "+name)
+    else: FAIL+=1; print("  FAIL "+name+("  ["+json.dumps(extra,default=str)+"]" if extra is not None else ""))
+with sync_playwright() as pw:
+    b=pw.chromium.launch()
+    for width in (1100,390):
+        ctx=b.new_context(viewport={"width":width,"height":900},timezone_id="Australia/Hobart",locale="en-AU")
+        page=ctx.new_page()
+        errs=[]; page.on("pageerror",lambda e:errs.append(str(e)))
+        page.clock.install(time=dt.datetime(2026,12,5,22,1,0,tzinfo=dt.timezone.utc))   # Sun 6 Dec 09:01 Hobart
+        page.route("**/docs.google.com/**",lambda r:r.fulfill(status=200,content_type="text/csv",body=serve(r.request.url)))
+        page.route("**/script.google.com/**",lambda r:r.fulfill(status=200,body="{}"))
+        page.goto("file://"+FILE); page.wait_for_function("typeof LINES!=='undefined'&&LINES.length>0")
+        key=page.evaluate("LINES.find(l=>/Bacon/.test(l.desc)).key")
+        page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",key); page.wait_for_selector(".wkc-plot")
+        W=page.evaluate("""k=>{const W=weeklyUsage(k);return {n:W.weeks.length,rate:W.rate*1e4,sd:W.sd,base:[fmtISO(W.base.from),fmtISO(W.base.to),W.base.n],
+           live:{qty:W.live.qty,income:W.live.income,soFar:W.live.soFar,expect:W.live.expect,hot:W.live.hot,diff:W.live.diff},
+           rec:{qty:W.rec.qty,n:W.rec.n,diff:W.rec.diff,status:W.rec.status,rate:W.rec.rate*1e4},
+           wk:W.weeks.map(o=>[o.key,o.qty,Math.round(o.income),o.hot,o.buys.length]), hot:W.weeks.filter(o=>o.hot).map(o=>o.key)}}""",key)
+        if width==1100:
+            print(json.dumps({k:v for k,v in W.items() if k!="wk"},default=str))
+            want={"2026-11-30":62,"2026-11-23":40,"2026-11-16":46,"2026-11-09":42,"2026-11-02":36,"2026-08-24":56,"2026-06-01":34,"2026-09-21":24}
+            got={r[0]:r[1] for r in W["wk"]}
+            ok("weekly totals match the hand count from the live page",all(got.get(k)==v for k,v in want.items()),{k:got.get(k) for k in want})
+            ok("27 weeks, first purchase to this week",W["n"]==27,W["n"])
+            ok("Glenorchy's 100 packs never counted",got["2026-11-30"]==62)
+            ok("delivery fee lines never counted",all(r[4]<=3 for r in W["wk"]))
+            ok("usual rate is 930 packs / $1.842m = 5.05 per $10k",abs(W["rate"]-5.05)<0.02,W["rate"])
+            ok("usual rate window stops 4 full weeks back (ends Sun 1 Nov)",W["base"]==["2026-06-01","2026-11-01",22] or W["base"][1]=="2026-11-01",W["base"])
+            ok("last 4 full weeks are 2-29 Nov: 164 packs",W["rec"]["qty"]==164 and W["rec"]["n"]==4,W["rec"])
+            ok("last 4 weeks read as in line",W["rec"]["status"]=="ok",W["rec"])
+            ok("this week: 62 so far, income so far 70,193",W["live"]["qty"]==62 and abs(W["live"]["soFar"]-70193)<1,W["live"])
+            ok("this week's income is a forecast above what is banked",W["live"]["income"]>W["live"]["soFar"]+5000,W["live"])
+            ok("only the 56-pack week in August and this week are marked well over",W["hot"]==["2026-08-24","2026-11-30"],W["hot"])
+            # the benchmark must not move when recent buying jumps
+            r2=page.evaluate("""k=>{const add=LINES.filter(l=>l.key===k&&+l.date>=+new Date(2026,10,9)).map(l=>Object.assign({},l));
+               const before=weeklyUsage(k).rate; LINES.push(...add); const W=weeklyUsage(k); const out=[before,W.rate,W.rec.status,W.rec.qty]; LINES.length-=add.length; return out;}""",key)
+            ok("doubling the last 4 weeks' buying leaves the usual rate unchanged",abs(r2[0]-r2[1])<1e-12,r2)
+            ok("...and the last 4 weeks then read well ahead of income",r2[2]=="hot",r2)
+        ok(f"[{width}] no page errors",not errs,errs)
+        ok(f"[{width}] one bar per week shown",page.locator(".wkc-plot .c").count()==min(26,W["n"]))
+        ok(f"[{width}] weekly table has a row for every week",page.locator("table tbody tr.click").count()==W["n"])
+        txt=page.inner_text("#app")
+        ok(f"[{width}] tiles: this week, last 4, usual rate","THIS WEEK SO FAR" in txt.upper() and "LAST 4 FULL WEEKS" in txt.upper() and "USUAL RATE" in txt.upper())
+        ok(f"[{width}] readout names the latest week","Week of 30/11/2026" in page.inner_text("#wkread"),page.inner_text("#wkread"))
+        over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
+        ok(f"[{width}] no sideways scroll",over<=0,over)
+        if SHOT: page.screenshot(path=f"{SHOT}-{width}.png",full_page=True)
+        # open a week
+        page.locator("table tbody tr.click").nth(0).click(); page.wait_for_selector("tr.wkopen")
+        o=page.inner_text("tr.wkopen")
+        ok(f"[{width}] opening this week lists its 3 deliveries with invoice links","04/12/2026" in o and "30/11/2026" in o and page.locator("tr.wkopen a").count()==3,o)
+        # by delivery is the old page, untouched
+        page.get_by_text("By delivery",exact=True).click(); page.wait_for_selector("svg.spark")
+        t2=page.inner_text("#app")
+        ok(f"[{width}] By delivery shows the old tiles and table","BOUGHT — LAST 90 DAYS" in t2.upper() and page.locator(".wkc-plot").count()==0)
+        ok(f"[{width}] the choice is remembered",page.evaluate("localStorage.getItem('cc_ph_view')")=="delivery")
+        if SHOT and width==1100: page.screenshot(path=f"{SHOT}-delivery.png",full_page=True)
+        page.get_by_text("By week",exact=True).click(); page.wait_for_selector(".wkc-plot")
+        # a product with three purchases: no usual rate, no line, no flags, no crash
+        k2=page.evaluate("LINES.find(l=>/Hash/.test(l.desc)).key")
+        page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",k2); page.wait_for_selector(".wkc-plot")
+        ok(f"[{width}] new product: says it needs more history, draws no line, flags nothing",
+           "Needs 6 full weeks" in page.inner_text("#app") and page.locator(".wkc-plot polyline").count()==0 and page.locator(".wkc-plot .c.hot").count()==0)
+        if SHOT and width==1100: page.screenshot(path=f"{SHOT}-new.png",full_page=True)
+        ok(f"[{width}] still no page errors",not errs,errs)
+        ctx.close()
+    b.close()
+print(f"\n{PASS} passed, {FAIL} failed"); sys.exit(1 if FAIL else 0)

@@ -126,6 +126,25 @@
   .help .b{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--red);color:#fff;font:700 11px/18px sans-serif;text-align:center;margin-right:4px}
   @media (max-width:760px){.grid2{grid-template-columns:1fr}}
   .sw{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+  /* Weekly buying against income (v43, 6 Dec 2026). One axis, in the product's own unit: bars are what was
+     bought, the line is what that week's income supports at the item's usual rate. Columns pad rather than gap
+     so a column's centre is exactly (i+.5)/n and the line lands on it. */
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  @media (max-width:760px){.grid3{grid-template-columns:1fr}}
+  .wkc-plot{position:relative;display:flex;align-items:flex-end;height:150px;border-bottom:1px solid var(--line);margin-top:6px}
+  .wkc-plot .c{flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;padding:0 1.5px;cursor:pointer}
+  .wkc-plot .c:hover,.wkc-plot .c.sel{background:#f1f0ec}
+  .wkc-plot .c i{display:block;width:100%;background:#c4c4bf;border-radius:3px 3px 0 0}
+  .wkc-plot .c.hot i{background:var(--red)}
+  .wkc-plot .c.live i{background:repeating-linear-gradient(45deg,#b9b9b4 0 4px,#e4e4df 4px 8px)}
+  .wkc-plot .c.live.hot i{background:repeating-linear-gradient(45deg,var(--red) 0 4px,#eaa3ae 4px 8px)}
+  .wkc-plot svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  .wkc-x{display:flex;height:14px;margin-top:3px}
+  .wkc-x span{flex:1;min-width:0;position:relative}
+  .wkc-x b{position:absolute;left:50%;transform:translateX(-50%);font:400 9px var(--mono);color:var(--dim);white-space:nowrap}
+  .wkc-read{font-size:12px;margin:6px 0 2px;min-height:17px}
+  .wkc-key{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  tr.wkopen td{background:#faf9f6;font-size:12px;padding-top:4px;padding-bottom:10px}
 </style>
 </head>
 <body>
@@ -182,7 +201,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v42-0850-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v43-0930-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2854,6 +2873,167 @@ function renderSupplierProducts(name){
     </div>
     ${invoicePanel(name,null,60,range)}`;
 }
+/* ================= WEEKLY BUYING AGAINST INCOME (v43, Adrian 6 Dec 2026) =================
+   "Bacon purchasing is soaring" — and the 90-day average on this page could not say whether it was, because
+   higher buying raises the average it is being judged against. So the yardstick here is INCOME, not the
+   item's own recent past:
+
+     usual rate = everything bought ÷ all income, from the item's first purchase up to WK_RECENT full weeks ago
+
+   The last WK_RECENT weeks and the week in progress are left OUT of it, so a jump cannot raise its own
+   benchmark until it has gone on for a month, and then only by its share of the whole history. Each week's
+   income × that rate is "what income supports", in the item's own unit, which is what lets the chart sit on
+   ONE axis: bars are what was bought, the line is what that week's income supports.
+
+   A week's buying is not a week's use — Friday's delivery is next week's breakfast — so single weeks swing
+   (bacon: 24 to 56 packs on flat income). Two guards against crying wolf: a single week is only marked when
+   it is over by more than WK_HOT *and* more than twice the item's own normal week-to-week swing; and the
+   verdict comes from the last WK_RECENT full weeks together, not from any one of them.
+
+   The week in progress uses the same income forecast as the header (days gone at what they took, days to
+   come at their weekday's usual), because by Friday the week's buying is mostly done while a third of its
+   income is not. It is only ever flagged for being OVER — a Monday is not "80% under".
+
+   Income is every ledger venue together (LEDGER_VENUES): Luma draws on Cambridge's deliveries. */
+const WK_SHOW=26, WK_RECENT=4, WK_MIN_BASE=6, WK_HIGH=0.15, WK_HOT=0.30;
+let PH_VIEW="week", PH_OPEN=null, PH_W=null;
+try{ if(localStorage.getItem("cc_ph_view")==="delivery") PH_VIEW="delivery"; }catch(e){}
+function setPhView(v){ PH_VIEW=v; try{ localStorage.setItem("cc_ph_view",v); }catch(e){} route(); }
+function togglePhWeek(k){ PH_OPEN = PH_OPEN===k ? null : k; route(); }
+function weeklyUsage(key,now){
+  const today=now||new Date(), t=mid(today), thisWk=weekStart(t);
+  const buys=LINES.filter(l=>l.key===key&&l.price>0&&l.qty>0&&l.date&&!FEE.test(l.desc)&&+weekStart(l.date)<=+thisWk);
+  if(!buys.length) return null;
+  const map=dailySales(SALES);
+  const first=weekStart(new Date(Math.min(...buys.map(b=>+b.date))));
+  const weeks=[], idx={};
+  for(let w=first; +w<=+thisWk; w=addD(w,7)){
+    const o={key:fmtISO(w),start:w,end:addD(w,6),qty:0,spend:0,buys:[],income:0,days:0,live:+w===+thisWk};
+    for(let d=0;d<7;d++){ const v=map[fmtISO(addD(w,d))]; if(v!==undefined){ o.income+=v; o.days++; } }
+    idx[o.key]=o; weeks.push(o);
+  }
+  buys.forEach(b=>{ const o=idx[fmtISO(weekStart(b.date))]; if(o){ o.qty+=b.qty; o.spend+=b.total; o.buys.push(b); } });
+  weeks.forEach(o=>o.buys.sort((a,b)=>b.date-a.date));
+  const live=weeks[weeks.length-1];
+  live.soFar=live.income;
+  live.income=forecastPeriod(map,{start:live.start,end:endOfDay(live.end)},today,dowProfile(map,thisWk,DOW_WEEKS)).forecast;
+  /* A week with most of its sales days missing is a hole in the feed, not a quiet week; it would read as a
+     huge rate. Five days lets a week with a public holiday or two through. */
+  const usable=o=>o.income>0&&(o.live||o.days>=5);
+  const done=weeks.slice(0,-1);
+  const recent=done.slice(-WK_RECENT).filter(usable);
+  const base=done.slice(0,Math.max(0,done.length-WK_RECENT)).filter(usable);
+  const sum=(a,f)=>a.reduce((s,o)=>s+f(o),0);
+  const rate=base.length>=WK_MIN_BASE&&sum(base,o=>o.income)>0 ? sum(base,o=>o.qty)/sum(base,o=>o.income) : null;
+  let sd=0;
+  if(rate!=null) sd=Math.sqrt(sum(base,o=>Math.pow(o.qty-o.income*rate,2))/base.length);
+  weeks.forEach(o=>{
+    o.ok=usable(o);
+    o.rate=o.ok?o.qty/o.income:null;
+    o.expect=rate!=null&&o.ok?o.income*rate:null;
+    o.diff=o.expect>0?(o.qty-o.expect)/o.expect:null;
+    o.hot=o.expect!=null&&o.qty-o.expect>Math.max(WK_HOT*o.expect,2*sd)&&o.qty-o.expect>0;
+  });
+  let rec=null;
+  if(recent.length){
+    const q=sum(recent,o=>o.qty), inc=sum(recent,o=>o.income);
+    rec={n:recent.length,qty:q,income:inc,rate:inc>0?q/inc:null,from:recent[0].start,to:recent[recent.length-1].end,diff:null,status:""};
+    if(rate!=null&&inc>0){
+      const exp=inc*rate, swing=exp>0?sd*Math.sqrt(recent.length)/exp:0;
+      rec.expect=exp; rec.diff=exp>0?(q-exp)/exp:null;
+      if(rec.diff!=null)
+        rec.status = rec.diff>Math.max(WK_HOT,3*swing) ? "hot" : rec.diff>Math.max(WK_HIGH,1.5*swing) ? "high"
+                   : rec.diff<-Math.max(WK_HIGH,1.5*swing) ? "low" : "ok";
+    }
+  }
+  return {weeks,live,rate,sd,rec,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end}:null};
+}
+/* Quantity per $10k of income. Three significant figures whatever the item: bacon is 5.05, saffron 0.0031. */
+const per10k=r=>{ if(r==null) return "—"; const v=r*1e4; return v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v>=1?v.toFixed(2):String(+v.toPrecision(2)); };
+const qn=v=>String(Math.round(v*10)/10);
+const pctS=d=>{ const r=Math.round(d*100); return (r>0?"+":"")+r+"%"; };
+const dmy=d=>d.getDate()+"/"+(d.getMonth()+1);
+function wkRead(i){
+  const el=document.getElementById("wkread"); if(!el||!PH_W) return;
+  const o=PH_W.rows[i]; if(!o) return;
+  document.querySelectorAll(".wkc-plot .c").forEach((c,j)=>c.classList.toggle("sel",j===i));
+  el.innerHTML=`<b>Week of ${fmtD(o.start)}${o.live?" (so far)":""}</b> — bought <b>${qn(o.qty)} ${esc(PH_W.unit)}</b>`
+    +(o.ok?` · income ${money0(o.income)}${o.live?" forecast":""}`:" · no income recorded")
+    +(o.expect!=null?` supports ${qn(o.expect)}`+(o.live&&o.qty<=o.expect?"":` · <span class="${o.hot?"up":""}">${pctS(o.diff)}</span>`):"");
+}
+function phWeekly(p){
+  const W=weeklyUsage(p.key);
+  const unit=p.unit||"";
+  if(!W) return `<div class="note">Nothing bought yet.</div>`;
+  const rows=W.weeks.slice(-WK_SHOW), n=rows.length, L=W.live, R=W.rec;
+  PH_W={rows,unit};
+  const top=Math.max(1,...rows.map(o=>Math.max(o.qty,o.expect||0)))*1.06;
+  const y=v=>(100-v/top*100).toFixed(2), x=i=>((i+0.5)/n*100).toFixed(2);
+  const pts=rows.map((o,i)=>o.expect!=null?x(i)+","+y(o.expect):null);
+  const solid=pts.slice(0,-1).filter(Boolean).join(" ");
+  const lastDone=pts.slice(0,-1).filter(Boolean).pop(), livePt=pts[n-1];
+  const pill=R&&R.status?`<span class="pace ${R.status==="ok"?"ok":R.status==="low"?"dim":R.status==="high"?"warn":""}" style="margin-left:0">${
+      R.status==="ok"?"in line with income":R.status==="low"?pctS(R.diff)+" · buying less":pctS(R.diff)+(R.status==="hot"?" · well ahead of income":" · running ahead")}</span>`:"";
+  const liveOver=L.expect!=null&&L.qty>L.expect;
+  const tiles=`<div class="grid3" style="margin-bottom:8px">
+    <div class="tile${L.hot?" over":""}" style="padding:9px 12px">
+      <div class="k">This week so far</div>
+      <div class="v" style="font-size:20px">${qn(L.qty)} ${esc(unit)}</div>
+      <div class="sub">${L.expect!=null?`Forecast income ${money0(L.income)} supports about ${qn(L.expect)}${liveOver?` · <span class="${L.hot?"up":""}">${pctS(L.diff)}</span>`:""}`
+        :`${L.buys.length} delivery(s) · ${money0(L.spend)}`}</div>
+    </div>
+    <div class="tile${R&&R.status==="hot"?" over":R&&R.status==="high"?" amber":""}" style="padding:9px 12px">
+      <div class="k">Last ${R?R.n:WK_RECENT} full weeks</div>
+      <div class="v" style="font-size:20px">${R?qn(R.qty/R.n)+" "+esc(unit)+" a week":"—"}</div>
+      <div class="sub">${R?(R.rate!=null?`${per10k(R.rate)} per $10k income${W.rate!=null?` against a usual ${per10k(W.rate)}`:""}`:"no income recorded")+(pill?"<br>"+pill:""):"No full week yet."}</div>
+    </div>
+    <div class="tile" style="padding:9px 12px">
+      <div class="k">Usual rate</div>
+      <div class="v" style="font-size:20px">${W.rate!=null?per10k(W.rate)+" per $10k":"—"}</div>
+      <div class="sub">${W.rate!=null?`Everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks). The last ${WK_RECENT} weeks are kept out, so a jump can't lift its own benchmark.`
+        :`Needs ${WK_MIN_BASE} full weeks of buying older than the last ${WK_RECENT} before there is a usual to measure against.`}</div>
+    </div>
+  </div>`;
+  const step=n>20?4:n>10?2:1;
+  const chart=`<div class="wkc-plot" onmouseleave="wkRead(${n-1})">
+      ${rows.map((o,i)=>`<div class="c${o.hot?" hot":""}${o.live?" live":""}" onmouseenter="wkRead(${i})" onclick="wkRead(${i})"><i style="height:${(o.qty/top*100).toFixed(2)}%"></i></div>`).join("")}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        ${solid?`<polyline points="${solid}" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`:""}
+        ${lastDone&&livePt?`<polyline points="${lastDone} ${livePt}" fill="none" stroke="#111" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`:""}
+      </svg>
+    </div>
+    <div class="wkc-x">${rows.map((o,i)=>`<span>${(n-1-i)%step===0?`<b>${dmy(o.start)}</b>`:""}</span>`).join("")}</div>
+    <div class="wkc-read" id="wkread"></div>
+    <div style="display:flex;gap:4px 14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin:4px 0 10px">
+      <span><i class="wkc-key" style="background:#c4c4bf"></i>bought that week (${esc(unit)})</span>
+      ${W.rate!=null?`<span><i class="wkc-key" style="background:#111;height:2px;width:14px;vertical-align:3px"></i>what that week's income supports at the usual rate</span>
+      <span><i class="wkc-key" style="background:var(--red)"></i>well over, beyond its normal swing</span>`:""}
+      <span><i class="wkc-key" style="background:repeating-linear-gradient(45deg,#b9b9b4 0 2px,#e4e4df 2px 4px)"></i>this week so far, against forecast income</span>
+    </div>`;
+  const table=`<table><thead><tr><th>Week of</th><th class="num">Bought</th><th class="num hide-sm">Spend</th><th class="num hide-sm">Income</th>
+      <th class="num">Per $10k</th><th class="num">vs usual</th></tr></thead>
+    <tbody>${W.weeks.slice().reverse().map(o=>{
+      const open=PH_OPEN===o.key;
+      const vs=o.diff==null||(o.live&&o.qty<=o.expect)?"—":`<span class="${o.hot?"up":""}">${pctS(o.diff)}</span>`;
+      return `<tr class="click" onclick="togglePhWeek('${o.key}')" title="Show this week's deliveries">
+          <td>${fmtD(o.start)}${o.live?` <span class="pill">so far</span>`:""}</td>
+          <td class="num"><b>${qn(o.qty)}</b></td>
+          <td class="num hide-sm">${o.spend?money0(o.spend):"—"}</td>
+          <td class="num hide-sm">${o.ok?money0(o.income)+(o.live?` <span style="color:var(--dim);font-size:11px">fcst</span>`:""):"—"}</td>
+          <td class="num">${o.live?"—":per10k(o.rate)}</td>
+          <td class="num">${vs}</td></tr>`
+        +(open?`<tr class="wkopen"><td colspan="6">${o.buys.length?o.buys.map(b=>`${fmtD(b.date)} · <b>${b.qty}</b> at ${money(b.price)} · ${money(b.total)} · <span style="font-family:var(--mono);font-size:11px">${
+            b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF" onclick="event.stopPropagation()">${esc(b.number)} ↗</a>`:esc(b.number)}</span>`).join("<br>")
+            :"Nothing delivered this week."}${o.live?`<br><span style="color:var(--dim)">Income so far ${money0(o.soFar)} of a forecast ${money0(o.income)}.</span>`:""}</td></tr>`:"");
+    }).join("")}</tbody></table>
+    <div class="note">Income is ${LEDGER_VENUES.length>1?esc(LEDGER_VENUES.map(vShort).join(" and "))+" together":esc(vShort(LEDGER_VENUES[0]))}. A week's buying is not
+      a week's use — Friday's delivery feeds the following week — so a tall bar after a short one is timing; go by the
+      ${WK_RECENT}-week figure. A week is only marked red when it is more than ${Math.round(WK_HOT*100)}% over and beyond this item's own normal
+      week-to-week swing. Tap a week for its deliveries and invoices.</div>`;
+  setTimeout(()=>wkRead(n-1),0);
+  return tiles+chart+table;
+}
+
 /* Unit price history: the movement over time, not just the latest figure. */
 function renderPriceHistory(key){
   const m=rangeModel();
@@ -2883,7 +3063,10 @@ function renderPriceHistory(key){
   document.getElementById("app").innerHTML=`${summaryBar(m)}
     <a class="back" onclick="go('rsup::'+encodeURIComponent('${esc(p.supplier)}'))">${esc(p.supplier)} products</a>
     <div class="card">
-      <div class="label">Unit price history</div>
+      <div class="label" style="display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap">${PH_VIEW==="week"?"Buying by week, against income":"Unit price history"}
+        <span style="display:flex;gap:5px;text-transform:none;letter-spacing:0">
+          <span class="chip sm ${PH_VIEW==="week"?"on":""}" onclick="setPhView('week')">By week</span>
+          <span class="chip sm ${PH_VIEW==="week"?"":"on"}" onclick="setPhView('delivery')">By delivery</span></span></div>
       <div style="font-size:16px;font-weight:700">${esc(p.desc)}</div>
       <div style="font-size:12px;color:var(--dim);margin-bottom:10px">${esc(p.supplier)} · ${esc(p.cat)} ·
         ${esc(p.unit||"")} ${p.code?"· "+esc(p.code):""}</div>
@@ -2891,7 +3074,7 @@ function renderPriceHistory(key){
         <span class="${move>0?"up":move<0?"down":""}">${move>0?"+":""}${Math.round(move*10)/10}% since ${fmtD(first.date)}</span>
         · bought ${p.buys.length}×
         ${p.variants.length>1?`<br><span style="color:var(--dim)">Merged names: ${esc(p.variants.join(" / "))}</span>`:""}</div>
-      <div class="grid2" style="gap:8px;margin-bottom:8px">
+      ${PH_VIEW==="week"?phWeekly(p):`<div class="grid2" style="gap:8px;margin-bottom:8px">
         <div class="tile" style="padding:9px 12px">
           <div class="k">Bought — last 90 days</div>
           <div class="v" style="font-size:20px">${Math.round(qty90*100)/100} ${esc(p.unit||"")}</div>
@@ -2922,7 +3105,7 @@ function renderPriceHistory(key){
         return `<tr><td>${fmtD(b.date)}</td><td class="num">${b.qty}</td><td class="num">${money(b.price)}</td>
           <td class="num">${ch!=null?`<span class="${ch>0?"up":"down"}">${ch>0?"+":""}${Math.round(ch*10)/10}%</span>`:"—"}</td>
           <td class="num">${money(b.total)}</td>
-          <td class="hide-sm" style="font-family:var(--mono);font-size:11px">${b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF">${esc(b.number)} ↗</a>`:esc(b.number)}</td></tr>`;}).join("")}</tbody></table>
+          <td class="hide-sm" style="font-family:var(--mono);font-size:11px">${b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF">${esc(b.number)} ↗</a>`:esc(b.number)}</td></tr>`;}).join("")}</tbody></table>`}
     </div>`;
 }
 
@@ -3748,6 +3931,13 @@ ${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budge
       Qty means we have <i>already</i> bought more of it than in a whole normal week — an early delivery of the usual amount
       doesn't count, and nothing reads ▼ until the week is over. A change on the price tells you it was <i>dearer</i>;
       <b>new</b> is something we had not bought from them before.</p>
+
+    <h2>A product's page</h2>
+    <p>Tap any product. <b>By week</b> is whether we are buying more of it than trade justifies: a bar for what was bought
+      each week, and a line for what that week's income supports at the product's usual rate (everything bought ÷ all
+      income, leaving out the last 4 weeks so a jump can't raise its own benchmark). Bars riding above the line week after
+      week is the signal; one tall bar after a short one is delivery timing. Tap a week for its deliveries and invoices.
+      <b>By delivery</b> is every delivery with its unit price, for when the question is what it cost rather than how much.</p>
 
     <h2>Questions</h2>
     <p>Anything confusing, or anything you want that is not here — tell Adrian. The page changes every week or so and
