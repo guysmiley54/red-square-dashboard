@@ -15,7 +15,8 @@ inv=[]; lines=[]
 for i,(d,n) in enumerate(deliv):
     num=f"56{i:05d}"
     inv.append([num,iso(d),f"{n*27+50:.2f}",f"{n*27+50:.2f}","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00","https://drive.google.com/file/d/x"+num])
-    lines.append([num,"Bacon Rindless Middle 2.5kg",f"{n*27:.2f}",SUP,C,"BACONRIND",n,"EACH","27.00"])
+    pr=15 if d==dt.date(2026,10,16) else 27
+    lines.append([num,"Bacon Rindless Middle 2.5kg",f"{n*pr:.2f}",SUP,C,"BACONRIND",n,"EACH",f"{pr:.2f}"])
     lines.append([num,"Delivery Fee","50.00",SUP,C,"",1,"ea","50.00"])
 # a product bought three times only: no usual rate yet
 for i,d in enumerate([dt.date(2026,11,25),dt.date(2026,12,1),dt.date(2026,12,3)]):
@@ -90,6 +91,13 @@ with sync_playwright() as pw:
         ok(f"[{width}] one bar per week shown",page.locator(".wkc-plot .c").count()==min(26,W["n"]))
         ok(f"[{width}] weekly table has a row for every week",page.locator("table tbody tr.click").count()==W["n"])
         txt=page.inner_text("#app")
+        ok(f"[{width}] this week reads in packs and dollars over","EACH over" in txt and "about $5" in txt,txt[txt.upper().find("THIS WEEK SO FAR"):][:200])
+        ok(f"[{width}] last 4 weeks reads under, within its normal swing","EACH under" in txt and "within its normal swing" in txt)
+        ok(f"[{width}] progress bar and verdict bar drawn",page.locator(".pbar").count()==1 and page.locator(".ubar").count()==1)
+        pm=page.evaluate("k=>weeklyUsage(k).weeks.filter(o=>o.pMove!=null).map(o=>[o.key,o.pIn,o.pOut])",key)
+        ok(f"[{width}] the $15 delivery marks a fall in w/c 12 Oct and a rise in w/c 19 Oct",pm==[["2026-10-12",27,15],["2026-10-19",15,27]],pm)
+        ok(f"[{width}] one ▼ and one ▲ under the chart",page.locator(".wkc-p b.down").count()==1 and page.locator(".wkc-p b.up").count()==1)
+        ok(f"[{width}] the rise is marked in the table's Avg price column",page.locator("table tbody td .up",has_text="▲").count()==1)
         ok(f"[{width}] tiles: this week, last 4, usual rate","THIS WEEK SO FAR" in txt.upper() and "LAST 4 FULL WEEKS" in txt.upper() and "USUAL RATE" in txt.upper())
         ok(f"[{width}] readout names the latest week","Week of 30/11/2026" in page.inner_text("#wkread"),page.inner_text("#wkread"))
         over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")

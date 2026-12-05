@@ -145,6 +145,19 @@
   .wkc-read{font-size:12px;margin:6px 0 2px;min-height:17px}
   .wkc-key{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
   tr.wkopen td{background:#faf9f6;font-size:12px;padding-top:4px;padding-bottom:10px}
+  .wkc-p{display:flex;height:11px;margin-top:2px}
+  .wkc-p span{flex:1;min-width:0;position:relative}
+  .wkc-p b{position:absolute;left:50%;transform:translateX(-50%);font-size:8px;line-height:11px;color:var(--dim);cursor:default}
+  .wkc-p b.up{color:var(--red)} .wkc-p b.down{color:var(--green)}
+  .pbar{position:relative;height:6px;background:#ecebe7;border-radius:3px;margin:9px 0 3px}
+  .pbar i{position:absolute;left:0;top:0;bottom:0;background:#9a9a96;border-radius:3px} .pbar i.hot{background:var(--red)}
+  .pbar b{position:absolute;top:-4px;width:2px;height:14px;background:var(--ink);border-radius:1px}
+  .ubar{position:relative;height:6px;background:#ecebe7;border-radius:3px;margin:9px 0 2px}
+  .ubar span{position:absolute;top:0;bottom:0;background:#d3d2cc}
+  .ubar em{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#8a8a86}
+  .ubar b{position:absolute;top:-5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--ink)}
+  .ubar b.hot{background:var(--red)} .ubar b.warn{background:var(--amber)}
+  .ubar-x{display:flex;justify-content:space-between;font-size:9px;color:#999;margin-bottom:3px;letter-spacing:.03em}
 </style>
 </head>
 <body>
@@ -201,7 +214,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v43-0930-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v44-0945-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2873,7 +2886,7 @@ function renderSupplierProducts(name){
     </div>
     ${invoicePanel(name,null,60,range)}`;
 }
-/* ================= WEEKLY BUYING AGAINST INCOME (v43, Adrian 6 Dec 2026) =================
+/* ================= WEEKLY BUYING AGAINST INCOME (v43–v44, Adrian 6 Dec 2026) =================
    "Bacon purchasing is soaring" — and the 90-day average on this page could not say whether it was, because
    higher buying raises the average it is being judged against. So the yardstick here is INCOME, not the
    item's own recent past:
@@ -2914,6 +2927,17 @@ function weeklyUsage(key,now){
   }
   buys.forEach(b=>{ const o=idx[fmtISO(weekStart(b.date))]; if(o){ o.qty+=b.qty; o.spend+=b.total; o.buys.push(b); } });
   weeks.forEach(o=>o.buys.sort((a,b)=>b.date-a.date));
+  /* Price moves (v44). This view counts quantity, so a price rise never reads as "buying more" — but it could
+     then hide in the Spend column. Each week carries the price going in (the last one paid before it), the
+     price coming out, and whether any delivery in it was priced differently from the one before. */
+  let prevP=null;
+  buys.slice().sort((a,b)=>a.date-b.date).forEach(b=>{
+    const o=idx[fmtISO(weekStart(b.date))]; if(!o) return;
+    if(o.pIn===undefined) o.pIn=prevP;
+    if(prevP!=null&&b.price!==prevP) o.moved=true;
+    o.pOut=b.price; prevP=b.price;
+  });
+  weeks.forEach(o=>{ o.pMove = o.moved ? (o.pIn>0?(o.pOut-o.pIn)/o.pIn:0) : null; });
   const live=weeks[weeks.length-1];
   live.soFar=live.income;
   live.income=forecastPeriod(map,{start:live.start,end:endOfDay(live.end)},today,dowProfile(map,thisWk,DOW_WEEKS)).forecast;
@@ -2937,10 +2961,10 @@ function weeklyUsage(key,now){
   let rec=null;
   if(recent.length){
     const q=sum(recent,o=>o.qty), inc=sum(recent,o=>o.income);
-    rec={n:recent.length,qty:q,income:inc,rate:inc>0?q/inc:null,from:recent[0].start,to:recent[recent.length-1].end,diff:null,status:""};
+    rec={n:recent.length,qty:q,income:inc,spend:sum(recent,o=>o.spend),rate:inc>0?q/inc:null,from:recent[0].start,to:recent[recent.length-1].end,diff:null,status:"",band:WK_HIGH};
     if(rate!=null&&inc>0){
       const exp=inc*rate, swing=exp>0?sd*Math.sqrt(recent.length)/exp:0;
-      rec.expect=exp; rec.diff=exp>0?(q-exp)/exp:null;
+      rec.expect=exp; rec.diff=exp>0?(q-exp)/exp:null; rec.band=Math.max(WK_HIGH,1.5*swing);
       if(rec.diff!=null)
         rec.status = rec.diff>Math.max(WK_HOT,3*swing) ? "hot" : rec.diff>Math.max(WK_HIGH,1.5*swing) ? "high"
                    : rec.diff<-Math.max(WK_HIGH,1.5*swing) ? "low" : "ok";
@@ -2953,13 +2977,18 @@ const per10k=r=>{ if(r==null) return "—"; const v=r*1e4; return v>=100?String(
 const qn=v=>String(Math.round(v*10)/10);
 const pctS=d=>{ const r=Math.round(d*100); return (r>0?"+":"")+r+"%"; };
 const dmy=d=>d.getDate()+"/"+(d.getMonth()+1);
+/* Over or under in the item's own unit — "20 EACH over" is something to act on; "5.6 per $10k" is not. */
+const overWords=(d,unit)=>Math.abs(d)<0.05?"in line":qn(Math.abs(d))+(unit?" "+esc(unit):"")+(d>0?" over":" under");
+const overDollars=(d,price)=>price>0&&Math.abs(d*price)>=1?` · about ${money0(Math.abs(d*price))}`:"";
 function wkRead(i){
   const el=document.getElementById("wkread"); if(!el||!PH_W) return;
   const o=PH_W.rows[i]; if(!o) return;
   document.querySelectorAll(".wkc-plot .c").forEach((c,j)=>c.classList.toggle("sel",j===i));
   el.innerHTML=`<b>Week of ${fmtD(o.start)}${o.live?" (so far)":""}</b> — bought <b>${qn(o.qty)} ${esc(PH_W.unit)}</b>`
     +(o.ok?` · income ${money0(o.income)}${o.live?" forecast":""}`:" · no income recorded")
-    +(o.expect!=null?` supports ${qn(o.expect)}`+(o.live&&o.qty<=o.expect?"":` · <span class="${o.hot?"up":""}">${pctS(o.diff)}</span>`):"");
+    +(o.expect!=null?` supports ${qn(o.expect)}`+(o.live&&o.qty<=o.expect?"":` · <span class="${o.hot?"up":""}">${overWords(o.qty-o.expect,PH_W.unit)} (${pctS(o.diff)})</span>`):"")
+    +(o.qty?(o.pMove!=null&&o.pIn>0&&o.pOut!==o.pIn?` · price <span class="${o.pOut>o.pIn?"up":"down"}">${money(o.pIn)} → ${money(o.pOut)}</span>`
+        :` · ${money(o.spend/o.qty)} each`+(o.pMove!=null?" (price moved and came back)":"")):"");
 }
 function phWeekly(p){
   const W=weeklyUsage(p.key);
@@ -2972,20 +3001,35 @@ function phWeekly(p){
   const pts=rows.map((o,i)=>o.expect!=null?x(i)+","+y(o.expect):null);
   const solid=pts.slice(0,-1).filter(Boolean).join(" ");
   const lastDone=pts.slice(0,-1).filter(Boolean).pop(), livePt=pts[n-1];
-  const pill=R&&R.status?`<span class="pace ${R.status==="ok"?"ok":R.status==="low"?"dim":R.status==="high"?"warn":""}" style="margin-left:0">${
-      R.status==="ok"?"in line with income":R.status==="low"?pctS(R.diff)+" · buying less":pctS(R.diff)+(R.status==="hot"?" · well ahead of income":" · running ahead")}</span>`:"";
   const liveOver=L.expect!=null&&L.qty>L.expect;
+  /* This week is a PROGRESS bar: filled to what has been bought, with a tick where forecast income says the
+     week should end. Mid-week it is meant to be short of the tick. */
+  const pTop=L.expect!=null?Math.max(L.expect*1.6,L.qty*1.05):1;
+  const pbar=L.expect!=null?`<div class="pbar" title="Filled: bought so far. Tick: what forecast income supports."><i class="${L.hot?"hot":""}" style="width:${Math.min(100,L.qty/pTop*100).toFixed(1)}%"></i><b style="left:${(L.expect/pTop*100).toFixed(1)}%"></b></div>`:"";
+  /* The last 4 weeks are a VERDICT bar: usual in the middle, marker left for under and right for over, the
+     shaded stretch being how far this item normally strays over 4 weeks. */
+  let ubar="", verdict="";
+  if(R&&R.diff!=null){
+    const span=Math.max(0.5,R.band*1.6), pos=Math.max(2,Math.min(98,50+R.diff/span*50)), half=Math.min(50,R.band/span*50);
+    ubar=`<div class="ubar" title="Middle: the usual rate. Shaded: this item's normal swing over ${R.n} weeks."><span style="left:${(50-half).toFixed(1)}%;width:${(2*half).toFixed(1)}%"></span><em></em><b class="${R.status==="hot"?"hot":R.status==="high"?"warn":""}" style="left:${pos.toFixed(1)}%"></b></div>
+      <div class="ubar-x"><span>under</span><span>usual</span><span>over</span></div>`;
+    const d=R.qty-R.expect;
+    verdict=`<b class="${R.status==="hot"?"up":""}"${R.status==="high"?` style="color:var(--amber)"`:""}>${overWords(d,unit)}</b>${Math.abs(d)<0.05?" with":""} what income supported${overDollars(d,R.qty?R.spend/R.qty:p.price)} · ${
+      R.status==="hot"?"well ahead of income":R.status==="high"?"running ahead":R.status==="low"?"buying less than usual":"within its normal swing"}`;
+  }
   const tiles=`<div class="grid3" style="margin-bottom:8px">
     <div class="tile${L.hot?" over":""}" style="padding:9px 12px">
       <div class="k">This week so far</div>
       <div class="v" style="font-size:20px">${qn(L.qty)} ${esc(unit)}</div>
-      <div class="sub">${L.expect!=null?`Forecast income ${money0(L.income)} supports about ${qn(L.expect)}${liveOver?` · <span class="${L.hot?"up":""}">${pctS(L.diff)}</span>`:""}`
+      <div class="sub">${L.expect!=null?(liveOver?`<b class="${L.hot?"up":""}">${overWords(L.qty-L.expect,unit)}</b> the ${qn(L.expect)} that forecast income (${money0(L.income)}) supports${overDollars(L.qty-L.expect,L.qty?L.spend/L.qty:p.price)}`
+          :`of about ${qn(L.expect)} that forecast income (${money0(L.income)}) supports`)+pbar
         :`${L.buys.length} delivery(s) · ${money0(L.spend)}`}</div>
     </div>
     <div class="tile${R&&R.status==="hot"?" over":R&&R.status==="high"?" amber":""}" style="padding:9px 12px">
       <div class="k">Last ${R?R.n:WK_RECENT} full weeks</div>
       <div class="v" style="font-size:20px">${R?qn(R.qty/R.n)+" "+esc(unit)+" a week":"—"}</div>
-      <div class="sub">${R?(R.rate!=null?`${per10k(R.rate)} per $10k income${W.rate!=null?` against a usual ${per10k(W.rate)}`:""}`:"no income recorded")+(pill?"<br>"+pill:""):"No full week yet."}</div>
+      <div class="sub">${R?(verdict?verdict+ubar+`<span style="color:#999">${qn(R.qty)} bought against ${qn(R.expect)} supported · ${per10k(R.rate)} per $10k, usual ${per10k(W.rate)}</span>`
+          :`${qn(R.qty)} bought · ${R.rate!=null?per10k(R.rate)+" per $10k income":"no income recorded"}`):"No full week yet."}</div>
     </div>
     <div class="tile" style="padding:9px 12px">
       <div class="k">Usual rate</div>
@@ -3002,6 +3046,7 @@ function phWeekly(p){
         ${lastDone&&livePt?`<polyline points="${lastDone} ${livePt}" fill="none" stroke="#111" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`:""}
       </svg>
     </div>
+    ${rows.some(o=>o.pMove!=null)?`<div class="wkc-p">${rows.map(o=>`<span>${o.pMove==null?"":`<b class="${o.pMove>0?"up":o.pMove<0?"down":""}" title="Price ${o.pMove>0?"rose":o.pMove<0?"fell":"moved and came back"} this week">${o.pMove>0?"▲":o.pMove<0?"▼":"◆"}</b>`}</span>`).join("")}</div>`:""}
     <div class="wkc-x">${rows.map((o,i)=>`<span>${(n-1-i)%step===0?`<b>${dmy(o.start)}</b>`:""}</span>`).join("")}</div>
     <div class="wkc-read" id="wkread"></div>
     <div style="display:flex;gap:4px 14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin:4px 0 10px">
@@ -3009,27 +3054,33 @@ function phWeekly(p){
       ${W.rate!=null?`<span><i class="wkc-key" style="background:#111;height:2px;width:14px;vertical-align:3px"></i>what that week's income supports at the usual rate</span>
       <span><i class="wkc-key" style="background:var(--red)"></i>well over, beyond its normal swing</span>`:""}
       <span><i class="wkc-key" style="background:repeating-linear-gradient(45deg,#b9b9b4 0 2px,#e4e4df 2px 4px)"></i>this week so far, against forecast income</span>
+      ${rows.some(o=>o.pMove!=null)?`<span><b class="up" style="font-size:9px">▲</b> <b class="down" style="font-size:9px">▼</b> unit price rose or fell that week</span>`:""}
     </div>`;
-  const table=`<table><thead><tr><th>Week of</th><th class="num">Bought</th><th class="num hide-sm">Spend</th><th class="num hide-sm">Income</th>
-      <th class="num">Per $10k</th><th class="num">vs usual</th></tr></thead>
+  const table=`<table><thead><tr><th>Week of</th><th class="num">Bought</th><th class="num">Avg price</th><th class="num hide-sm">Spend</th><th class="num hide-sm">Income</th>
+      <th class="num hide-sm">Per $10k</th><th class="num">Over / under</th></tr></thead>
     <tbody>${W.weeks.slice().reverse().map(o=>{
       const open=PH_OPEN===o.key;
-      const vs=o.diff==null||(o.live&&o.qty<=o.expect)?"—":`<span class="${o.hot?"up":""}">${pctS(o.diff)}</span>`;
+      const dq=o.expect!=null?o.qty-o.expect:0;
+      const vs=o.diff==null||(o.live&&o.qty<=o.expect)?"—":`<span class="${o.hot?"up":""}">${Math.abs(dq)<0.05?"0":(dq>0?"+":"−")+qn(Math.abs(dq))}<span class="hide-sm" style="color:var(--dim);font-weight:400"> (${pctS(o.diff)})</span></span>`;
+      const pr=!o.qty?"—":o.pMove!=null&&o.pIn>0&&o.pOut!==o.pIn?`<span class="${o.pOut>o.pIn?"up":"down"}" title="Was ${money(o.pIn)} going into this week">${o.pOut>o.pIn?"▲":"▼"} ${money(o.spend/o.qty)}</span>`
+        :money(o.spend/o.qty)+(o.pMove!=null?` <span title="The price moved and came back within the week" style="color:var(--dim)">◆</span>`:"");
       return `<tr class="click" onclick="togglePhWeek('${o.key}')" title="Show this week's deliveries">
           <td>${fmtD(o.start)}${o.live?` <span class="pill">so far</span>`:""}</td>
           <td class="num"><b>${qn(o.qty)}</b></td>
+          <td class="num">${pr}</td>
           <td class="num hide-sm">${o.spend?money0(o.spend):"—"}</td>
           <td class="num hide-sm">${o.ok?money0(o.income)+(o.live?` <span style="color:var(--dim);font-size:11px">fcst</span>`:""):"—"}</td>
-          <td class="num">${o.live?"—":per10k(o.rate)}</td>
+          <td class="num hide-sm">${o.live?"—":per10k(o.rate)}</td>
           <td class="num">${vs}</td></tr>`
-        +(open?`<tr class="wkopen"><td colspan="6">${o.buys.length?o.buys.map(b=>`${fmtD(b.date)} · <b>${b.qty}</b> at ${money(b.price)} · ${money(b.total)} · <span style="font-family:var(--mono);font-size:11px">${
+        +(open?`<tr class="wkopen"><td colspan="7">${o.buys.length?o.buys.map(b=>`${fmtD(b.date)} · <b>${b.qty}</b> at ${money(b.price)} · ${money(b.total)} · <span style="font-family:var(--mono);font-size:11px">${
             b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF" onclick="event.stopPropagation()">${esc(b.number)} ↗</a>`:esc(b.number)}</span>`).join("<br>")
             :"Nothing delivered this week."}${o.live?`<br><span style="color:var(--dim)">Income so far ${money0(o.soFar)} of a forecast ${money0(o.income)}.</span>`:""}</td></tr>`:"");
     }).join("")}</tbody></table>
     <div class="note">Income is ${LEDGER_VENUES.length>1?esc(LEDGER_VENUES.map(vShort).join(" and "))+" together":esc(vShort(LEDGER_VENUES[0]))}. A week's buying is not
       a week's use — Friday's delivery feeds the following week — so a tall bar after a short one is timing; go by the
       ${WK_RECENT}-week figure. A week is only marked red when it is more than ${Math.round(WK_HOT*100)}% over and beyond this item's own normal
-      week-to-week swing. Tap a week for its deliveries and invoices.</div>`;
+      week-to-week swing. Over / under is against what that week's income supports, in ${esc(unit||"units")}. Avg price is what
+      was paid per ${esc(unit||"unit")} that week; ▲ ▼ mark a week the unit price changed. Tap a week for its deliveries and invoices.</div>`;
   setTimeout(()=>wkRead(n-1),0);
   return tiles+chart+table;
 }
@@ -3937,6 +3988,8 @@ ${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budge
       each week, and a line for what that week's income supports at the product's usual rate (everything bought ÷ all
       income, leaving out the last 4 weeks so a jump can't raise its own benchmark). Bars riding above the line week after
       week is the signal; one tall bar after a short one is delivery timing. Tap a week for its deliveries and invoices.
+      The tiles say it in units and dollars: how far over or under the last 4 weeks ran, and where this week stands against
+      its forecast. A red ▲ under a bar is a week the unit price rose.
       <b>By delivery</b> is every delivery with its unit price, for when the question is what it cost rather than how much.</p>
 
     <h2>Questions</h2>
