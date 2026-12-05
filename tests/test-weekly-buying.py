@@ -22,6 +22,10 @@ for i,(d,n) in enumerate(deliv):
 for i,d in enumerate([dt.date(2026,11,25),dt.date(2026,12,1),dt.date(2026,12,3)]):
     inv.append([f"N{i}",iso(d),"100","100","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
     lines.append([f"N{i}","New Hash Brown 1kg","100",SUP,C,"HB1",5,"ctn","20.00"])
+# a product bought monthly: once in November, so November can't set its rate
+for i,d in enumerate([dt.date(2026,6,10),dt.date(2026,7,8),dt.date(2026,8,5),dt.date(2026,9,2),dt.date(2026,9,30),dt.date(2026,10,28),dt.date(2026,11,25)]):
+    inv.append([f"O{i}",iso(d),"180","180","0",SUP,C,"Food","invoice","email",iso(d)+" 09:00:00",""])
+    lines.append([f"O{i}","Olive Oil Drum 20L","180",SUP,C,"OIL20",2,"EACH","90.00"])
 # Glenorchy must never count
 inv.append(["GX",iso(dt.date(2026,12,2)),"2700","2700","0",SUP,G,"Food","invoice","email","2026-12-02 09:00:00",""])
 lines.append(["GX","Bacon Rindless Middle 2.5kg","2700",SUP,G,"BACONRIND",100,"EACH","27.00"])
@@ -63,9 +67,9 @@ with sync_playwright() as pw:
         page.goto("file://"+FILE); page.wait_for_function("typeof LINES!=='undefined'&&LINES.length>0")
         key=page.evaluate("LINES.find(l=>/Bacon/.test(l.desc)).key")
         page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",key); page.wait_for_selector(".wkc-plot")
-        W=page.evaluate("""k=>{const W=weeklyUsage(k);return {n:W.weeks.length,rate:W.rate*1e4,sd:W.sd,base:[fmtISO(W.base.from),fmtISO(W.base.to),W.base.n],
+        W=page.evaluate("""k=>{const W=weeklyUsage(k);return {n:W.weeks.length,rate:W.rate*1e4,sd:W.sd,base:[fmtISO(W.base.from),fmtISO(W.base.to),W.base.n],mode:W.base.mode,
            live:{qty:W.live.qty,income:W.live.income,soFar:W.live.soFar,expect:W.live.expect,hot:W.live.hot,diff:W.live.diff},
-           rec:{qty:W.rec.qty,n:W.rec.n,diff:W.rec.diff,status:W.rec.status,rate:W.rec.rate*1e4},
+           rec:{qty:W.rec.qty,n:W.rec.n,diff:W.rec.diff,status:W.rec.status,rate:W.rec.rate*1e4,inBase:W.rec.inBase},
            wk:W.weeks.map(o=>[o.key,o.qty,Math.round(o.income),o.hot,o.buys.length]), hot:W.weeks.filter(o=>o.hot).map(o=>o.key)}}""",key)
         if width==1100:
             print(json.dumps({k:v for k,v in W.items() if k!="wk"},default=str))
@@ -75,30 +79,42 @@ with sync_playwright() as pw:
             ok("27 weeks, first purchase to this week",W["n"]==27,W["n"])
             ok("Glenorchy's 100 packs never counted",got["2026-11-30"]==62)
             ok("delivery fee lines never counted",all(r[4]<=3 for r in W["wk"]))
-            ok("usual rate is 930 packs / $1.842m = 5.05 per $10k",abs(W["rate"]-5.05)<0.02,W["rate"])
-            ok("usual rate window stops 4 full weeks back (ends Sun 1 Nov)",W["base"]==["2026-06-01","2026-11-01",22] or W["base"][1]=="2026-11-01",W["base"])
+            ok("baseline rate is November's 164 packs / $333,120 = 4.92 per $10k",abs(W["rate"]-4.923)<0.005,W["rate"])
+            ok("baseline is the four weeks 2-29 Nov",W["base"]==["2026-11-02","2026-11-29",4] and W["mode"]=="period",[W["base"],W["mode"]])
+            ok("swing still comes from the long history (about 6.6 packs, not November's 4 weeks)",6<W["sd"]<7.2,W["sd"])
+            ok("today the last 4 weeks ARE the baseline, and say so",W["rec"]["inBase"]==4 and abs(W["rec"]["diff"])<1e-9,W["rec"])
             ok("last 4 full weeks are 2-29 Nov: 164 packs",W["rec"]["qty"]==164 and W["rec"]["n"]==4,W["rec"])
             ok("last 4 weeks read as in line",W["rec"]["status"]=="ok",W["rec"])
             ok("this week: 62 so far, income so far 70,193",W["live"]["qty"]==62 and abs(W["live"]["soFar"]-70193)<1,W["live"])
             ok("this week's income is a forecast above what is banked",W["live"]["income"]>W["live"]["soFar"]+5000,W["live"])
             ok("only the 56-pack week in August and this week are marked well over",W["hot"]==["2026-08-24","2026-11-30"],W["hot"])
-            # the benchmark must not move when recent buying jumps
-            r2=page.evaluate("""k=>{const add=LINES.filter(l=>l.key===k&&+l.date>=+new Date(2026,10,9)).map(l=>Object.assign({},l));
-               const before=weeklyUsage(k).rate; LINES.push(...add); const W=weeklyUsage(k); const out=[before,W.rate,W.rec.status,W.rec.qty]; LINES.length-=add.length; return out;}""",key)
-            ok("doubling the last 4 weeks' buying leaves the usual rate unchanged",abs(r2[0]-r2[1])<1e-12,r2)
-            ok("...and the last 4 weeks then read well ahead of income",r2[2]=="hot",r2)
+            # the baseline must not move however long the overbuying goes on: a week later, with every
+            # delivery since 30 Nov doubled, the rate is still November's and the last 4 weeks read hot
+            r2=page.evaluate("""k=>{const later=new Date(2026,11,13,9,0);
+               const add=LINES.filter(l=>l.key===k&&+l.date>=+new Date(2026,10,30)).map(l=>Object.assign({},l));
+               const A=weeklyUsage(k,later); LINES.push(...add); const W=weeklyUsage(k,later); LINES.length-=add.length;
+               return [A.rate,W.rate,W.rec.status,W.rec.qty,W.rec.inBase,fmtISO(W.base.from),fmtISO(W.base.to),A.rec.qty];}""",key)
+            ok("a week on, doubling everything since 30 Nov leaves the baseline rate unchanged",abs(r2[0]-r2[1])<1e-12 and abs(r2[0]*1e4-4.923)<0.005,r2)
+            ok("...the baseline is still 2-29 Nov",r2[5:7]==["2026-11-02","2026-11-29"],r2)
+            ok("...the last 4 weeks (9 Nov-6 Dec) read well ahead of income, 3 of them baseline weeks",r2[2]=="hot" and r2[3]==r2[7]+62 and r2[4]==3,r2)
+            # a year of overbuying later it has still not moved (v44's rule would have absorbed it)
+            r3=page.evaluate("""k=>{const src=LINES.filter(l=>l.key===k&&+l.date>=+new Date(2026,10,2)&&+l.date<+new Date(2026,10,30));
+               const add=[]; for(let w=4;w<56;w+=4) src.forEach(l=>{ for(let x=0;x<3;x++) add.push(Object.assign({},l,{date:addD(l.date,w*7)})); });
+               LINES.push(...add); const W=weeklyUsage(k,new Date(2027,11,5,9,0)); LINES.length-=add.length; return [W.rate*1e4,W.base.mode,W.weeks.length];}""",key)
+            ok("a year of tripled buying later the baseline rate is still 4.92",abs(r3[0]-4.923)<0.005 and r3[1]=="period" and r3[2]>70,r3)
         ok(f"[{width}] no page errors",not errs,errs)
         ok(f"[{width}] one bar per week shown",page.locator(".wkc-plot .c").count()==min(26,W["n"]))
         ok(f"[{width}] weekly table has a row for every week",page.locator("table tbody tr.click").count()==W["n"])
         txt=page.inner_text("#app")
         ok(f"[{width}] this week reads in packs and dollars over","EACH over" in txt and "about $5" in txt,txt[txt.upper().find("THIS WEEK SO FAR"):][:200])
-        ok(f"[{width}] last 4 weeks reads under, within its normal swing","EACH under" in txt and "within its normal swing" in txt)
+        ok(f"[{width}] last 4 weeks says it is the baseline, not a pass","These 4 weeks are the baseline, so they match it by definition" in txt and "within its normal swing" not in txt)
         ok(f"[{width}] progress bar and verdict bar drawn",page.locator(".pbar").count()==1 and page.locator(".ubar").count()==1)
         pm=page.evaluate("k=>weeklyUsage(k).weeks.filter(o=>o.pMove!=null).map(o=>[o.key,o.pIn,o.pOut])",key)
         ok(f"[{width}] the $15 delivery marks a fall in w/c 12 Oct and a rise in w/c 19 Oct",pm==[["2026-10-12",27,15],["2026-10-19",15,27]],pm)
         ok(f"[{width}] one ▼ and one ▲ under the chart",page.locator(".wkc-p b.down").count()==1 and page.locator(".wkc-p b.up").count()==1)
         ok(f"[{width}] the rise is marked in the table's Avg price column",page.locator("table tbody td .up",has_text="▲").count()==1)
-        ok(f"[{width}] tiles: this week, last 4, usual rate","THIS WEEK SO FAR" in txt.upper() and "LAST 4 FULL WEEKS" in txt.upper() and "USUAL RATE" in txt.upper())
+        ok(f"[{width}] tiles: this week, last 4, baseline","THIS WEEK SO FAR" in txt.upper() and "LAST 4 FULL WEEKS" in txt.upper() and "BASELINE — NOVEMBER 2026" in txt.upper() and "USUAL" not in txt.upper())
+        ok(f"[{width}] nothing on the page says locked","LOCK" not in txt.upper())
         ok(f"[{width}] readout names the latest week","Week of 30/11/2026" in page.inner_text("#wkread"),page.inner_text("#wkread"))
         over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
         ok(f"[{width}] no sideways scroll",over<=0,over)
@@ -114,11 +130,19 @@ with sync_playwright() as pw:
         ok(f"[{width}] the choice is remembered",page.evaluate("localStorage.getItem('cc_ph_view')")=="delivery")
         if SHOT and width==1100: page.screenshot(path=f"{SHOT}-delivery.png",full_page=True)
         page.get_by_text("By week",exact=True).click(); page.wait_for_selector(".wkc-plot")
+        # a monthly product: one delivery in November, so its rate is its whole history up to the end of November
+        k3=page.evaluate("LINES.find(l=>/Olive/.test(l.desc)).key")
+        page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",k3); page.wait_for_selector(".wkc-plot")
+        O=page.evaluate("k=>{const W=weeklyUsage(k);return [W.base.mode,fmtISO(W.base.from),fmtISO(W.base.to),W.base.n,W.rate*1e4,W.rec.inBase]}",k3)
+        ok(f"[{width}] monthly product falls back to its history up to 29 Nov (25 weeks)",O[:4]==["before","2026-06-08","2026-11-29",25] and O[5]==0,O)
+        t3=page.inner_text("#app")
+        ok(f"[{width}] ...and the tile says why","BASELINE RATE" in t3.upper() and "Bought too rarely in November 2026" in t3 and "by definition" not in t3,t3[t3.upper().find("BASELINE RATE"):][:200])
+        if SHOT and width==1100: page.screenshot(path=f"{SHOT}-monthly.png",full_page=True)
         # a product with three purchases: no usual rate, no line, no flags, no crash
         k2=page.evaluate("LINES.find(l=>/Hash/.test(l.desc)).key")
         page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",k2); page.wait_for_selector(".wkc-plot")
         ok(f"[{width}] new product: says it needs more history, draws no line, flags nothing",
-           "Needs 6 full weeks" in page.inner_text("#app") and page.locator(".wkc-plot polyline").count()==0 and page.locator(".wkc-plot .c.hot").count()==0)
+           "Needs 6 full weeks" in page.inner_text("#app") and "USUAL RATE" in page.inner_text("#app").upper() and page.locator(".wkc-plot polyline").count()==0 and page.locator(".wkc-plot .c.hot").count()==0)
         if SHOT and width==1100: page.screenshot(path=f"{SHOT}-new.png",full_page=True)
         ok(f"[{width}] still no page errors",not errs,errs)
         ctx.close()

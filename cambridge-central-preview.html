@@ -127,7 +127,7 @@
   @media (max-width:760px){.grid2{grid-template-columns:1fr}}
   .sw{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
   /* Weekly buying against income (v43, 6 Dec 2026). One axis, in the product's own unit: bars are what was
-     bought, the line is what that week's income supports at the item's usual rate. Columns pad rather than gap
+     bought, the line is what that week's income supports at the item's baseline rate. Columns pad rather than gap
      so a column's centre is exactly (i+.5)/n and the line lands on it. */
   .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   @media (max-width:760px){.grid3{grid-template-columns:1fr}}
@@ -214,7 +214,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v44-0945-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v45-0935-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2886,17 +2886,31 @@ function renderSupplierProducts(name){
     </div>
     ${invoicePanel(name,null,60,range)}`;
 }
-/* ================= WEEKLY BUYING AGAINST INCOME (v43–v44, Adrian 6 Dec 2026) =================
+/* ================= WEEKLY BUYING AGAINST INCOME (v43–v45, Adrian 6 Dec 2026) =================
    "Bacon purchasing is soaring" — and the 90-day average on this page could not say whether it was, because
    higher buying raises the average it is being judged against. So the yardstick here is INCOME, not the
    item's own recent past:
 
-     usual rate = everything bought ÷ all income, from the item's first purchase up to WK_RECENT full weeks ago
+     baseline rate = everything bought ÷ all income, over a FIXED period (WK_BASELINE)
 
-   The last WK_RECENT weeks and the week in progress are left OUT of it, so a jump cannot raise its own
-   benchmark until it has gone on for a month, and then only by its share of the whole history. Each week's
-   income × that rate is "what income supports", in the item's own unit, which is what lets the chart sit on
-   ONE axis: bars are what was bought, the line is what that week's income supports.
+   v43–v44 measured against the item's whole history up to WK_RECENT weeks ago. That still drifts: buy too
+   much for long enough and it becomes the new normal ("If Ange continues to overspend, it will become the
+   new baseline"). So v45 pins it to a period Adrian picked — November 2026, erratic week to week but close
+   to target as a month. New weeks never enter it. Each week's income × that rate is "what income supports",
+   in the item's own unit, which is what lets the chart sit on ONE axis: bars are what was bought, the line
+   is what that week's income supports.
+
+   Three cases, reported as base.mode:
+     "period"  bought in at least WK_BASE_MIN of the baseline weeks — the rate is the baseline period's.
+     "before"  bought too rarely in it (monthly drums of oil, spirits) for four weeks to mean anything —
+               the rate is the item's whole history up to the END of the baseline period. Still fixed.
+     "rolling" too little history by the end of the baseline period (a new product) — the old v44 rule,
+               first purchase up to WK_RECENT weeks ago. The only case that still moves.
+   The normal swing always comes from the long history (everything up to the end of the baseline period,
+   around that history's own rate): four weeks is too few to say how much an item bounces.
+
+   WK_BASELINE is a setting, not a lock — Adrian expects to adjust these levels. When he does it should come
+   from somewhere Ange does not see (an admin-only config), not from a control on this page.
 
    A week's buying is not a week's use — Friday's delivery is next week's breakfast — so single weeks swing
    (bacon: 24 to 56 packs on flat income). Two guards against crying wolf: a single week is only marked when
@@ -2909,6 +2923,8 @@ function renderSupplierProducts(name){
 
    Income is every ledger venue together (LEDGER_VENUES): Luma draws on Cambridge's deliveries. */
 const WK_SHOW=26, WK_RECENT=4, WK_MIN_BASE=6, WK_HIGH=0.15, WK_HOT=0.30;
+/* Whole Monday-to-Sunday weeks, as ISO dates. */
+const WK_BASELINE={label:"November 2026", from:"2026-11-02", to:"2026-11-29"}, WK_BASE_MIN=3;
 let PH_VIEW="week", PH_OPEN=null, PH_W=null;
 try{ if(localStorage.getItem("cc_ph_view")==="delivery") PH_VIEW="delivery"; }catch(e){}
 function setPhView(v){ PH_VIEW=v; try{ localStorage.setItem("cc_ph_view",v); }catch(e){} route(); }
@@ -2946,11 +2962,23 @@ function weeklyUsage(key,now){
   const usable=o=>o.income>0&&(o.live||o.days>=5);
   const done=weeks.slice(0,-1);
   const recent=done.slice(-WK_RECENT).filter(usable);
-  const base=done.slice(0,Math.max(0,done.length-WK_RECENT)).filter(usable);
   const sum=(a,f)=>a.reduce((s,o)=>s+f(o),0);
-  const rate=base.length>=WK_MIN_BASE&&sum(base,o=>o.income)>0 ? sum(base,o=>o.qty)/sum(base,o=>o.income) : null;
+  const rateOf=a=>{ const inc=sum(a,o=>o.income); return inc>0?sum(a,o=>o.qty)/inc:null; };
+  /* Which weeks set the rate (see the three cases above). ISO dates compare as text. */
+  const B=WK_BASELINE;
+  const inB=o=>!!B&&o.key>=B.from&&fmtISO(o.end)<=B.to;
+  const period=done.filter(inB).filter(usable);
+  const upTo=B?done.filter(o=>fmtISO(o.end)<=B.to).filter(usable):[];
+  let base, mode, swingWk;
+  if(period.length>=WK_BASE_MIN&&period.filter(o=>o.qty>0).length>=WK_BASE_MIN){ base=period; mode="period"; swingWk=upTo; }
+  else if(upTo.length>=WK_MIN_BASE){ base=upTo; mode="before"; swingWk=upTo; }
+  else { base=done.slice(0,Math.max(0,done.length-WK_RECENT)).filter(usable); mode="rolling"; swingWk=base; }
+  const rate=(mode==="period"||base.length>=WK_MIN_BASE) ? rateOf(base) : null;
+  /* Swing: how far a week normally lands from its own long-run rate. Measured around the long history's
+     rate, not the baseline's, so a baseline set tighter than history doesn't read as extra bounce. */
   let sd=0;
-  if(rate!=null) sd=Math.sqrt(sum(base,o=>Math.pow(o.qty-o.income*rate,2))/base.length);
+  const sRate=rateOf(swingWk);
+  if(rate!=null&&sRate!=null&&swingWk.length) sd=Math.sqrt(sum(swingWk,o=>Math.pow(o.qty-o.income*sRate,2))/swingWk.length);
   weeks.forEach(o=>{
     o.ok=usable(o);
     o.rate=o.ok?o.qty/o.income:null;
@@ -2961,7 +2989,9 @@ function weeklyUsage(key,now){
   let rec=null;
   if(recent.length){
     const q=sum(recent,o=>o.qty), inc=sum(recent,o=>o.income);
-    rec={n:recent.length,qty:q,income:inc,spend:sum(recent,o=>o.spend),rate:inc>0?q/inc:null,from:recent[0].start,to:recent[recent.length-1].end,diff:null,status:"",band:WK_HIGH};
+    rec={n:recent.length,qty:q,income:inc,spend:sum(recent,o=>o.spend),rate:inc>0?q/inc:null,from:recent[0].start,to:recent[recent.length-1].end,diff:null,status:"",band:WK_HIGH,
+         /* how many of these weeks ARE the baseline — while they overlap, the verdict is partly measuring itself */
+         inBase:mode==="period"?recent.filter(inB).length:0};
     if(rate!=null&&inc>0){
       const exp=inc*rate, swing=exp>0?sd*Math.sqrt(recent.length)/exp:0;
       rec.expect=exp; rec.diff=exp>0?(q-exp)/exp:null; rec.band=Math.max(WK_HIGH,1.5*swing);
@@ -2970,7 +3000,7 @@ function weeklyUsage(key,now){
                    : rec.diff<-Math.max(WK_HIGH,1.5*swing) ? "low" : "ok";
     }
   }
-  return {weeks,live,rate,sd,rec,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end}:null};
+  return {weeks,live,rate,sd,rec,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end,mode}:null};
 }
 /* Quantity per $10k of income. Three significant figures whatever the item: bacon is 5.05, saffron 0.0031. */
 const per10k=r=>{ if(r==null) return "—"; const v=r*1e4; return v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v>=1?v.toFixed(2):String(+v.toPrecision(2)); };
@@ -2995,6 +3025,7 @@ function phWeekly(p){
   const unit=p.unit||"";
   if(!W) return `<div class="note">Nothing bought yet.</div>`;
   const rows=W.weeks.slice(-WK_SHOW), n=rows.length, L=W.live, R=W.rec;
+  const mode=W.base?W.base.mode:"rolling", bWord=mode==="rolling"?"usual":"baseline";
   PH_W={rows,unit};
   const top=Math.max(1,...rows.map(o=>Math.max(o.qty,o.expect||0)))*1.06;
   const y=v=>(100-v/top*100).toFixed(2), x=i=>((i+0.5)/n*100).toFixed(2);
@@ -3011,11 +3042,14 @@ function phWeekly(p){
   let ubar="", verdict="";
   if(R&&R.diff!=null){
     const span=Math.max(0.5,R.band*1.6), pos=Math.max(2,Math.min(98,50+R.diff/span*50)), half=Math.min(50,R.band/span*50);
-    ubar=`<div class="ubar" title="Middle: the usual rate. Shaded: this item's normal swing over ${R.n} weeks."><span style="left:${(50-half).toFixed(1)}%;width:${(2*half).toFixed(1)}%"></span><em></em><b class="${R.status==="hot"?"hot":R.status==="high"?"warn":""}" style="left:${pos.toFixed(1)}%"></b></div>
-      <div class="ubar-x"><span>under</span><span>usual</span><span>over</span></div>`;
+    ubar=`<div class="ubar" title="Middle: the ${bWord} rate. Shaded: this item's normal swing over ${R.n} weeks."><span style="left:${(50-half).toFixed(1)}%;width:${(2*half).toFixed(1)}%"></span><em></em><b class="${R.status==="hot"?"hot":R.status==="high"?"warn":""}" style="left:${pos.toFixed(1)}%"></b></div>
+      <div class="ubar-x"><span>under</span><span>${bWord}</span><span>over</span></div>`;
     const d=R.qty-R.expect;
     verdict=`<b class="${R.status==="hot"?"up":""}"${R.status==="high"?` style="color:var(--amber)"`:""}>${overWords(d,unit)}</b>${Math.abs(d)<0.05?" with":""} what income supported${overDollars(d,R.qty?R.spend/R.qty:p.price)} · ${
-      R.status==="hot"?"well ahead of income":R.status==="high"?"running ahead":R.status==="low"?"buying less than usual":"within its normal swing"}`;
+      R.status==="hot"?"well ahead of income":R.status==="high"?"running ahead":R.status==="low"?`buying less than ${mode==="rolling"?"usual":"the baseline"}`:"within its normal swing"}`;
+    /* While these weeks are the baseline weeks, "in line" is true by definition — say so rather than imply a pass. */
+    if(R.inBase>=R.n) verdict=`These ${R.n} weeks are the baseline, so they match it by definition`;
+    else if(R.inBase>0) verdict+=` · ${R.inBase} of these weeks are in the baseline`;
   }
   const tiles=`<div class="grid3" style="margin-bottom:8px">
     <div class="tile${L.hot?" over":""}" style="padding:9px 12px">
@@ -3028,13 +3062,16 @@ function phWeekly(p){
     <div class="tile${R&&R.status==="hot"?" over":R&&R.status==="high"?" amber":""}" style="padding:9px 12px">
       <div class="k">Last ${R?R.n:WK_RECENT} full weeks</div>
       <div class="v" style="font-size:20px">${R?qn(R.qty/R.n)+" "+esc(unit)+" a week":"—"}</div>
-      <div class="sub">${R?(verdict?verdict+ubar+`<span style="color:#999">${qn(R.qty)} bought against ${qn(R.expect)} supported · ${per10k(R.rate)} per $10k, usual ${per10k(W.rate)}</span>`
+      <div class="sub">${R?(verdict?verdict+ubar+`<span style="color:#999">${qn(R.qty)} bought against ${qn(R.expect)} supported · ${per10k(R.rate)} per $10k, ${bWord} ${per10k(W.rate)}</span>`
           :`${qn(R.qty)} bought · ${R.rate!=null?per10k(R.rate)+" per $10k income":"no income recorded"}`):"No full week yet."}</div>
     </div>
     <div class="tile" style="padding:9px 12px">
-      <div class="k">Usual rate</div>
+      <div class="k">${W.rate==null||mode==="rolling"?"Usual rate":mode==="period"?"Baseline — "+esc(WK_BASELINE.label):"Baseline rate"}</div>
       <div class="v" style="font-size:20px">${W.rate!=null?per10k(W.rate)+" per $10k":"—"}</div>
-      <div class="sub">${W.rate!=null?`Everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks). The last ${WK_RECENT} weeks are kept out, so a jump can't lift its own benchmark.`
+      <div class="sub">${W.rate!=null?(
+          mode==="period"?`Everything bought ÷ all income over the ${W.base.n} weeks ${fmtD(W.base.from)} to ${fmtD(W.base.to)}. Every week is measured against this.`
+          :mode==="before"?`Bought too rarely in ${esc(WK_BASELINE.label)} to set a rate from that month, so this is everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks).`
+          :`Everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks). The last ${WK_RECENT} weeks are kept out, so a jump can't lift its own benchmark.`)
         :`Needs ${WK_MIN_BASE} full weeks of buying older than the last ${WK_RECENT} before there is a usual to measure against.`}</div>
     </div>
   </div>`;
@@ -3051,7 +3088,7 @@ function phWeekly(p){
     <div class="wkc-read" id="wkread"></div>
     <div style="display:flex;gap:4px 14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin:4px 0 10px">
       <span><i class="wkc-key" style="background:#c4c4bf"></i>bought that week (${esc(unit)})</span>
-      ${W.rate!=null?`<span><i class="wkc-key" style="background:#111;height:2px;width:14px;vertical-align:3px"></i>what that week's income supports at the usual rate</span>
+      ${W.rate!=null?`<span><i class="wkc-key" style="background:#111;height:2px;width:14px;vertical-align:3px"></i>what that week's income supports at the ${bWord} rate</span>
       <span><i class="wkc-key" style="background:var(--red)"></i>well over, beyond its normal swing</span>`:""}
       <span><i class="wkc-key" style="background:repeating-linear-gradient(45deg,#b9b9b4 0 2px,#e4e4df 2px 4px)"></i>this week so far, against forecast income</span>
       ${rows.some(o=>o.pMove!=null)?`<span><b class="up" style="font-size:9px">▲</b> <b class="down" style="font-size:9px">▼</b> unit price rose or fell that week</span>`:""}
@@ -3985,8 +4022,9 @@ ${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budge
 
     <h2>A product's page</h2>
     <p>Tap any product. <b>By week</b> is whether we are buying more of it than trade justifies: a bar for what was bought
-      each week, and a line for what that week's income supports at the product's usual rate (everything bought ÷ all
-      income, leaving out the last 4 weeks so a jump can't raise its own benchmark). Bars riding above the line week after
+      each week, and a line for what that week's income supports at the product's baseline rate (everything bought ÷ all
+      income across ${esc(WK_BASELINE.label)}; a product bought too rarely that month uses its whole history up to the end
+      of it). The baseline stays put, so buying more for a few weeks can't raise its own benchmark. Bars riding above the line week after
       week is the signal; one tall bar after a short one is delivery timing. Tap a week for its deliveries and invoices.
       The tiles say it in units and dollars: how far over or under the last 4 weeks ran, and where this week stands against
       its forecast. A red ▲ under a bar is a week the unit price rose.
