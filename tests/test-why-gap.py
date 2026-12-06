@@ -68,7 +68,7 @@ near=lambda a,b,tol=0.01:abs(a-b)<=tol
 # what whyGap says for whichever model the page is showing
 J="""()=>{const m=WHY_M, G=whyGap(m); const r=x=>({d:x.p.desc,q:x.p.qty,e:x.expect,o:x.over,$:x.dollars,hot:!!x.hot,then:x.then,now:x.now||x.price});
   return {gap:G.gap,spend:G.spend,budget:G.budget,I:G.I,check:G.check,rows:G.rows,over:G.over.map(r),under:G.under.map(r),missing:G.missing.map(r),price:G.price.map(r),
-    nobase:G.nobase.map(x=>[x.p.desc,x.dollars]),basePct:G.basePct,noAllowed:G.noAllowed,nonNow:G.nonNow,nonAllowed:G.nonAllowed,overlap:G.overlap,
+    nobase:G.nobase.map(x=>[x.p.desc,x.dollars]),lumpy:G.lumpy.map(x=>[x.p.desc,x.p.qty,x.dollars,!!x.hot]),lumpNow:G.lumpNow,lumpAllowed:G.lumpAllowed,novPct:G.novPct,basePct:G.basePct,noAllowed:G.noAllowed,nonNow:G.nonNow,nonAllowed:G.nonAllowed,overlap:G.overlap,
     remaining:m.remaining,tally:m.tally,countdown:m.countdown,weeks:G.baseWeeks};}"""
 with sync_playwright() as pw:
     b=pw.chromium.launch()
@@ -98,6 +98,7 @@ with sync_playwright() as pw:
             ok("no baseline: the truffle oil's $300, with nothing like it in November to allow for",W["nobase"]==[["Truffle Oil 250ml",300]] and near(R["nobase"],300) and near(W["noAllowed"],0),W["nobase"])
             ok("not itemised: $150 (delivery fee + supermarket run) less the $20 November's rate allows = +$130",near(W["nonNow"],150) and near(W["nonAllowed"],20) and near(R["other"],130),[W["nonNow"],W["nonAllowed"]])
             ok("November itself against 30%: 29.74% of income, $20,820 against $21,000 = −$180",near(W["basePct"],29.742857,1e-4) and near(R["base"],-180),W["basePct"])
+            ok("...and that 29.74% is November's own invoices ÷ income (4 x $20,820 ÷ $280,000), not a sum of rates",near(W["basePct"],W["novPct"],1e-9) and near(W["novPct"],83280/280000*100,1e-9),[W["basePct"],W["novPct"]])
             ok("nothing committed, drafted, expected or caught up",R["committed"]==0 and R["drafted"]==0 and R["expected"]==0 and R["catchup"]==0,R)
             ok("the rows add up to the tile, to the cent",abs(W["check"])<1e-6 and near(sum(R.values()),310,1e-6),W["check"])
             ok("all four baseline weeks used",W["weeks"]==4,W["weeks"])
@@ -180,6 +181,29 @@ with sync_playwright() as pw:
         page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); txt=page.inner_text("#obmodal .box")
         ok(f"[{width}] ...the modal warns it is measured against income to date","WHY THE TALLY IS $6,310 OVER — DECEMBER 2026" in txt.upper() and "income to date" in txt and "still running" in txt,txt[:160])
         page.evaluate("closeModal()")
+        # ---- a line bought only now and then, and tapering: a case of sparkling weekly for three weeks in October,
+        #      once in November, once this week. Its long-run rate (6 a week) is twice what November bought (3 a week).
+        #      v49-v53 counted it at the long-run rate, which is how a 30.2% November read as "32%".
+        page.evaluate("""()=>{ const S='Southern Foodservice Pty Ltd', V='Red Square Cambridge';
+          [[2026,9,5],[2026,9,12],[2026,9,19],[2026,10,16],[2026,11,2]].forEach((d,i)=>{ const date=new Date(d[0],d[1],d[2]), num='SP'+i;
+            INV.push({venue:V,supplier:S,number:num,date,subtotal:840,gst:0,total:840,freight:0,category:'Food',type:'invoice',src:'',scannedAt:date});
+            const l={number:num,supplier:S,venue:V,code:'SPARK',desc:'Sparkling NV 750ml',qty:12,unit:'EACH',price:70,total:840,date,invCategory:'Food',pdf:''};
+            l.key=prodKey(l.supplier,l.code,l.desc,l.unit); l.cat='Beverage'; LINES.push(l); });
+          clearCatalogueCache(); RANGE={kind:'week',off:0,from:null,to:null}; go(''); renderFilters(); route(); }""")
+        page.wait_for_selector(".summary .tile.tap"); S=page.evaluate(J)
+        ok(f"[{width}] with the case: November is still November — (4 x 20,820 + 840) ÷ 280,000 = 30.04%, +$30 on this income",near(S["novPct"],84120/280000*100,1e-9) and near(S["basePct"],S["novPct"],1e-9) and near(S["rows"]["base"],30),[S["basePct"],S["novPct"],S["rows"]["base"]])
+        ok(f"[{width}] ...the case is one row: $840 spent against November's $210 a week for it = +$630",S["lumpy"]==[["Sparkling NV 750ml",12,840,False]] and near(S["lumpNow"],840) and near(S["lumpAllowed"],210) and near(S["rows"]["lumpy"],630),[S["lumpy"],S["lumpAllowed"]])
+        ok(f"[{width}] ...it is in neither Over nor Not ordered, the rest is unchanged, and it all adds up to $1,150 over",not any("Sparkling" in r["d"] for r in S["over"]+S["under"]+S["missing"]) and near(S["rows"]["over"],550) and near(S["rows"]["missing"],-500) and near(S["gap"],1150) and abs(S["check"])<1e-6,S["rows"])
+        page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); box=page.locator("#obmodal .box"); u=" ".join(box.inner_text().split())
+        ok(f"[{width}] the modal: 'Lines bought only now and then +$630', and November 'ran at 30% of income'","Lines bought only now and then" in u and "+$630" in u and "the baseline weeks ran at 30% of income" in u and page.locator("#whytot").inner_text()=="+$1,150",u[:400])
+        box.locator(".chip",has_text="Now and then").click(); l=" ".join(page.locator("#whylist").inner_text().split())
+        ok(f"[{width}] Now and then chip: sparkling 12 EACH, $840, and what November's share allows","Sparkling NV 750ml" in l and "12 EACH" in l and "$840" in l and "November 2026's share allows $210" in l,l)
+        if SHOT: page.screenshot(path=f"{SHOT}-why-lumpy-{width}.png")
+        # a week WITHOUT the case is not 241 lines of "not ordered": it is the same one row, the other way
+        S2=page.evaluate("""()=>{ closeModal(); const k=LINES.find(l=>/Sparkling/.test(l.desc)).key, cut=new Date(2026,11,1);
+          const L0=LINES, I0=INV; LINES=LINES.filter(l=>!(l.key===k&&l.date>=cut)); INV=INV.filter(r=>!(r.number==='SP4'));
+          const m=weekModel(), G=whyGap(m); LINES=L0; INV=I0; return {lumpy:G.rows.lumpy,n:G.lumpy.length,missing:G.missing.map(r=>r.p.desc),gap:G.gap,check:G.check,base:G.basePct,nov:G.novPct}; }""")
+        ok(f"[{width}] a week without the case: −$210 in the same row, and it is not listed under Not ordered",near(S2["lumpy"],-210) and S2["n"]==0 and S2["missing"]==["Eggs Cage Free 15doz"] and near(S2["gap"],310) and abs(S2["check"])<1e-6 and near(S2["base"],S2["nov"],1e-9),S2)
         # ---- a range with no income has nothing to explain: the tile is not tappable
         page.evaluate("RANGE={kind:'custom',off:0,from:'2026-03-02',to:'2026-03-08'}; renderFilters(); route()")
         page.wait_for_function("document.querySelector('.summary').textContent.includes('02/03/2026')")
