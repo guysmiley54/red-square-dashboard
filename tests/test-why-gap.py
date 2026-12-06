@@ -17,8 +17,9 @@ it is $21,000.
   | no baseline +300 | not itemised +130 (150 less the 20 November's rate allows)
   | November itself vs 30% -180 (20,820 - 21,000)  = +310
 
-  Laid out (v53) as what pushed it over (+550 +300 +130 +100 = +1,080) and what pulled it back
-  (-500 -180 -90 = -770), biggest first, because a list that led with a saving made no sense on a week over.
+  Laid out (v55) with the lines bought most weeks as ONE net row (+550 -90 -500 = -40), rows running the
+  tile's way first and biggest first (+300, +130, +100), then "Going the other way" (-180, -40), and no total
+  on the screen but the tile's own +310 — v53's side totals put $7,611 on a screen about a $3,333 overspend.
 """
 import sys, datetime as dt, json
 from urllib.parse import urlparse, parse_qs
@@ -123,22 +124,23 @@ with sync_playwright() as pw:
         box=page.locator("#obmodal .box"); txt=box.inner_text()
         ok(f"[{width}] tap the tile: 'Why we are $310 over — this week'","WHY WE ARE $310 OVER — THIS WEEK" in txt.upper(),txt[:120])
         flat=" ".join(txt.split())
-        ok(f"[{width}] the lead says what an over week needs: $1,080 pushed it over, $770 came back, $310 over; 1 beyond its swing","$1,080 pushed it over; $770 came back the other way, leaving it $310 over." in flat and "1 product is over by more than its normal swing: $550." in flat and "nets" not in flat,flat[:420])
+        ok(f"[{width}] the lead names the biggest piece and the red product, and no figure bigger than the tile's","Biggest piece: products with no baseline, +$300." in flat and "1 product is over by more than its normal swing: $550." in flat and "pushed" not in flat and "$1,080" not in flat,flat[:420])
         ok(f"[{width}] the walk's total is the tile",page.locator("#whytot").inner_text()=="+$310" and "Over for the week" in txt)
         walk=[" ".join(r.inner_text().split()) for r in box.locator("table.why tr").all()]
-        ok(f"[{width}] first what pushed it over, biggest first: over +$550, no baseline +$300, not itemised +$130, prices +$100 = +$1,080",
-           len(walk)==12 and walk[0].upper()=="WHAT PUSHED IT OVER" and "Bought more" in walk[1] and "+$550" in walk[1] and "no baseline" in walk[2] and "+$300" in walk[2] and "+$130" in walk[3] and "Prices" in walk[4] and "+$100" in walk[4]
-           and "Pushed it over — total" in walk[5] and page.locator("#whypush").inner_text()=="+$1,080",walk[:6])
-        ok(f"[{width}] then what pulled it back: not ordered −$500, November vs 30% −$180, bought less −$90 = −$770, leaving +$310",
-           walk[6].upper()=="WHAT PULLED IT BACK" and "Usually bought, not ordered" in walk[7] and "−$500" in walk[7] and "−$180" in walk[8] and "29.7%" in walk[8] and "Bought, but less" in walk[9] and "−$90" in walk[9]
-           and page.locator("#whypull").inner_text()=="−$770" and "Over for the week" in walk[11],walk[6:])
-        ok(f"[{width}] nothing on an over week leads with a saving, and no row is called 'Bought less than income supports'",not any(w.startswith("Bought less than income supports") for w in walk),walk)
+        ok(f"[{width}] rows running the tile's way first, biggest first: no baseline +$300, not itemised +$130, prices +$100",
+           len(walk)==7 and "no baseline" in walk[0] and "+$300" in walk[0] and "+$130" in walk[1] and "Prices" in walk[2] and "+$100" in walk[2],walk[:3])
+        ok(f"[{width}] then 'Going the other way': November vs 30% −$180, and the lines bought most weeks as ONE net row, −$40",
+           walk[3].upper()=="GOING THE OTHER WAY" and "−$180" in walk[4] and "29.7%" in walk[4] and walk[5].startswith("Lines bought most weeks") and walk[5].endswith("−$40")
+           and "net of +$550 over on 1 line, −$90 under on 1, −$500 on 1 not ordered this week so far · 1 beyond its normal swing" in walk[5] and "Over for the week" in walk[6],walk[3:])
+        ok(f"[{width}] the only total on the screen is the tile's: no side totals",page.locator("#whypush").count()==0 and page.locator("#whypull").count()==0 and not any("— total" in w for w in walk),walk)
         lst=lambda:page.locator("#whylist").inner_text()
         ok(f"[{width}] being over, it opens on the Over list: bacon +$550, total +$550","Bacon" in lst() and lst().count("+$550")==2 and "1 product over — total" in lst(),lst())
         box.locator(".chip",has_text="Under").click()
         ok(f"[{width}] Under chip: milk 70 bought, 30 under, −$90","Milk" in lst() and "Eggs" not in lst() and "1 product under — total" in lst() and lst().rstrip().endswith("−$90"),lst())
-        box.locator("table.why tr",has_text="Usually bought, not ordered").click()
-        ok(f"[{width}] tapping Not ordered: eggs, usually 10 CTN, −$500","Eggs" in lst() and "10 CTN" in " ".join(lst().split()) and "1 line not ordered — total" in lst() and lst().rstrip().endswith("−$500") and "on" in (box.locator(".chip",has_text="Not ordered").get_attribute("class") or ""),lst())
+        box.locator(".chip",has_text="Not ordered").click()
+        ok(f"[{width}] Not ordered chip: eggs, usually 10 CTN, −$500","Eggs" in lst() and "10 CTN" in " ".join(lst().split()) and "1 line not ordered — total" in lst() and lst().rstrip().endswith("−$500") and "on" in (box.locator(".chip",has_text="Not ordered").get_attribute("class") or ""),lst())
+        box.locator("table.why tr",has_text="Lines bought most weeks").click()
+        ok(f"[{width}] tapping the net row opens its Over list (the week is over)","on" in (box.locator(".chip",has_text="Over").get_attribute("class") or "") and "Bacon" in lst(),lst())
         box.locator("table.why tr",has_text="Prices against").click()
         ok(f"[{width}] tapping the Prices row lists bacon $25.00 to $27.50, +$100","$25.00" in lst() and "$27.50" in lst() and "+$100" in lst() and "on" in (box.locator(".chip",has_text="Prices").get_attribute("class") or ""),lst())
         box.locator(".chip",has_text="No baseline").click()
@@ -159,9 +161,10 @@ with sync_playwright() as pw:
         # ---- an under week reads the other way round: catch-up on makes this one $3,410 under
         page.evaluate("go(''); CATCHUP=true; renderFilters(); route()"); page.wait_for_selector(".summary .tile.tap")
         page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); u=" ".join(page.inner_text("#obmodal .box").split()); U=u.upper()
-        ok(f"[{width}] an under week leads with what kept it under ($4,490), then what went the other way ($1,080), leaving $3,410 to spend",
-           "WHY THERE IS $3,410 LEFT TO SPEND" in U and "$4,490 kept it under; $1,080 went the other way, leaving $3,410 to spend." in u
-           and 0<U.index("WHAT KEPT IT UNDER")<U.index("WHAT WENT THE OTHER WAY") and page.locator("#whypull").inner_text()=="−$4,490" and page.locator("#whypush").inner_text()=="+$1,080" and page.locator("#whytot").inner_text()=="−$3,410",u[:330])
+        uw=[" ".join(r.inner_text().split()) for r in page.locator("#obmodal table.why tr").all()]
+        ok(f"[{width}] an under week reads the same way round: catch-up −$3,720 first, the three adds under 'Going the other way', total −$3,410",
+           "WHY THERE IS $3,410 LEFT TO SPEND" in U and "Biggest piece: catch-up, −$3,720." in u and uw[0].startswith("Catch-up") and "−$3,720" in uw[0]
+           and uw[3].upper()=="GOING THE OTHER WAY" and "+$300" in uw[4] and page.locator("#whytot").inner_text()=="−$3,410" and "$4,490" not in u,uw)
         ok(f"[{width}] ...and it opens on a saving list (Not ordered or Under), not Over","on" in (page.locator("#obmodal .chip",has_text="Under").get_attribute("class") or ""))
         page.evaluate("closeModal(); CATCHUP=false; renderFilters(); route()")
         # ---- last week IS a baseline week: everything in line, only "November vs 30%" is left
@@ -169,7 +172,7 @@ with sync_playwright() as pw:
         P=page.evaluate(J); t=page.locator(".summary .tile").nth(1).inner_text()
         ok(f"[{width}] last week (a baseline week): tally +$180 under, nothing over or under, the whole gap is November vs 30%","+$180" in t and near(P["gap"],-180) and not P["over"] and not P["under"] and not P["price"] and near(P["rows"]["base"],-180) and near(P["rows"]["other"],0) and abs(P["check"])<1e-6 and P["overlap"] and not P["countdown"],P)
         page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); txt=page.inner_text("#obmodal .box")
-        ok(f"[{width}] ...and the modal says so: one thing kept it under, nothing went the other way","WHY THE TALLY IS $180 UNDER — LAST WEEK" in txt.upper() and "$180 kept it under." in " ".join(txt.split()) and "WHAT KEPT IT UNDER" in txt.upper() and "OTHER WAY" not in txt.upper() and "baseline period itself" in txt and page.locator("#whytot").inner_text()=="−$180" and page.locator("#whylist").count()==0,txt[:260])
+        ok(f"[{width}] ...and the modal says so: one thing kept it under, nothing went the other way","WHY THE TALLY IS $180 UNDER — LAST WEEK" in txt.upper() and "Biggest piece: November 2026 itself against 30%, −$180." in " ".join(txt.split()) and "OTHER WAY" not in txt.upper() and "baseline period itself" in txt and page.locator("#whytot").inner_text()=="−$180" and page.locator("#whylist").count()==0,txt[:260])
         page.evaluate("closeModal()")
         # ---- December so far: books, income to date (1-5 Dec = $50,000), everything bought on the 2nd and 3rd
         page.evaluate("setRangeKind('month')"); page.wait_for_function("document.querySelector('.summary').textContent.includes('December')")

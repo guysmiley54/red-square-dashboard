@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v54-1215-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v55-1235-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2789,34 +2789,37 @@ function showWhy(tab){
   let cur=WHY_TAB&&tabs.some(t=>t[0]===WHY_TAB)?WHY_TAB:null;
   if(!cur&&tabs.length){ const want=isOver?["over"]:["under","missing"]; cur=(tabs.find(t=>want.indexOf(t[0])>=0)||tabs[0])[0]; }
   const defs=[
-    {k:"over",v:R.over,label:"Bought more than income supports",eg:`${n(G.over.length,"product")} bought most weeks, over ${bl}'s rate${G.hot.length?` · ${G.hot.length} beyond ${G.hot.length===1?"its":"their"} normal swing, ${money0(hotTot)}`:""}`},
-    {k:"under",v:R.under,label:"Bought, but less than income supports",eg:`${n(G.under.length,"product")} under ${bl}'s rate${so}`},
-    {k:"missing",v:R.missing,label:"Usually bought, not ordered",eg:`${n(G.missing.length,"line")} bought most weeks of ${bl} with nothing bought ${whenIn}${so}`},
-    {k:"lumpy",v:R.lumpy,label:"Lines bought only now and then",eg:`${money0(G.lumpNow)} on ${n(G.lumpy.length,"line")} bought in only a week or two of ${bl} (cases, drums) · ${bl}'s share for lines like these allows ${money0(G.lumpAllowed)}`},
-    {k:"price",v:R.price,label:`Prices against ${bl}`,eg:`the supported quantities at the prices paid this time, less the same at ${bl}'s prices`},
-    {k:"nobase",v:R.nobase,label:"Products with no baseline",eg:`${money0(G.noNow)} on ${n(G.nobase.length,"product")} new since ${bl} or not bought in it · ${bl}'s share for lines like these allows ${money0(G.noAllowed)}`},
-    {k:"other",v:R.other,label:"GST, freight, fees and anything not itemised",eg:`${money0(G.nonNow)} — invoice totals less their product lines · ${bl}'s share allows ${money0(G.nonAllowed)}`},
-    {k:"committed",v:R.committed,label:"Orders awaiting their invoice",eg:"placed but not invoiced, so not itemised yet"},
-    {k:"drafted",v:R.drafted,label:"Drafts",eg:"orders being built in this browser"},
-    {k:"expected",v:R.expected,label:"Usual orders still to come",eg:"what the forecast still expects from regular suppliers this week"},
-    {k:"base",v:R.base,label:`${bl} itself against ${TARGET_COGS_PCT}%`,eg:`the baseline weeks ran at ${pct1(G.basePct)} of income — ${money0(G.baseSpend)} on this income against ${money0(G.I*TARGET_COGS_PCT/100)}`},
-    {k:"catchup",v:R.catchup,label:"Catch-up",eg:`this month's tally before ${fmtD(m.period.start)}, folded in by the catch-up chip`}
+    {k:"regular",tab:[["over",G.over.length],["under",G.under.length],["missing",G.missing.length]].filter(t=>t[1]).sort((a,b)=>(isOver?a[0]!=="over":a[0]==="over")-(isOver?b[0]!=="over":b[0]==="over"))[0]?.[0],
+     v:R.over+R.under+R.missing,short:"lines bought most weeks",label:`Lines bought most weeks, against ${bl}'s rate`,
+     eg:`net of ${sg(R.over)} over on ${n(G.over.length,"line")}${G.under.length?`, ${sg(R.under)} under on ${G.under.length}`:""}${G.missing.length?`, ${sg(R.missing)} on ${G.missing.length} not ordered ${whenIn}${so}`:""}${G.over.filter(r=>r.hot).length?` · ${G.over.filter(r=>r.hot).length} beyond ${G.over.filter(r=>r.hot).length===1?"its":"their"} normal swing`:""}`},
+    {k:"lumpy",v:R.lumpy,short:"lines bought only now and then",label:"Lines bought only now and then",eg:`${money0(G.lumpNow)} on ${n(G.lumpy.length,"line")} bought in only a week or two of ${bl} (cases, drums) · ${bl}'s share for lines like these allows ${money0(G.lumpAllowed)}`},
+    {k:"price",v:R.price,short:`prices against ${bl}`,label:`Prices against ${bl}`,eg:`the supported quantities at the prices paid this time, less the same at ${bl}'s prices`},
+    {k:"nobase",v:R.nobase,short:"products with no baseline",label:"Products with no baseline",eg:`${money0(G.noNow)} on ${n(G.nobase.length,"product")} new since ${bl} or not bought in it · ${bl}'s share for lines like these allows ${money0(G.noAllowed)}`},
+    {k:"other",v:R.other,short:"GST, freight, fees and anything not itemised",label:"GST, freight, fees and anything not itemised",eg:`${money0(G.nonNow)} — invoice totals less their product lines · ${bl}'s share allows ${money0(G.nonAllowed)}`},
+    {k:"committed",v:R.committed,short:"orders awaiting their invoice",label:"Orders awaiting their invoice",eg:"placed but not invoiced, so not itemised yet"},
+    {k:"drafted",v:R.drafted,short:"drafts",label:"Drafts",eg:"orders being built in this browser"},
+    {k:"expected",v:R.expected,short:"usual orders still to come",label:"Usual orders still to come",eg:"what the forecast still expects from regular suppliers this week"},
+    {k:"base",v:R.base,short:`${bl} itself against ${TARGET_COGS_PCT}%`,label:`${bl} itself against ${TARGET_COGS_PCT}%`,eg:`the baseline weeks ran at ${pct1(G.basePct)} of income — ${money0(G.baseSpend)} on this income against ${money0(G.I*TARGET_COGS_PCT/100)}`},
+    {k:"catchup",v:R.catchup,short:"catch-up",label:"Catch-up",eg:`this month's tally before ${fmtD(m.period.start)}, folded in by the catch-up chip`}
   ].filter(d=>Math.abs(d.v)>=0.5).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
-  const pos=defs.filter(d=>d.v>0), neg=defs.filter(d=>d.v<0), sumOf=a=>a.reduce((s,d)=>s+d.v,0), P=sumOf(pos), N=sumOf(neg);
-  const upSide=G.gap>=0, left=m.countdown?(m.proj?"of headroom":"to spend"):"under";
+  /* ONE NUMBER (v55, Adrian 6 Dec 2026: "If we're only $3,333 over spent why does it say $7,611"). v53 split the
+     rows into what pushed it over and what pulled it back and totalled each side, so the screen explaining a
+     $3,333 overspend led with $7,611 — every over before any under. Most of both sides was the same thing: the
+     lines bought most weeks, some up and some down, which is delivery timing as much as anything. Those are
+     now ONE row, their net, with the over and under figures in its small print and the lists still a tap
+     away. No side totals. Rows that run the tile's way come first, biggest first; anything running against it
+     sits below under "Going the other way". The only total on the screen is the tile's. */
+  const upSide=G.gap>=0, withIt=defs.filter(d=>upSide?d.v>0:d.v<0), against=defs.filter(d=>upSide?d.v<0:d.v>0);
   const lead=`<div style="font-size:13px;line-height:1.55;margin:6px 0 4px">
     ${money0(G.spend)} ${m.countdown?(m.proj?"projected":"spent or committed"):"spent"} against ${money0(G.budget)} —
-    ${TARGET_COGS_PCT}% of ${money0(G.I)} ${m.countdown?"forecast income":"income"+(m.live?" to date":"")}${R.catchup?`, ${R.catchup>0?"less":"plus"} ${money0(Math.abs(R.catchup))} catch-up`:""}.<br>
-    ${upSide?`<b class="up">${money0(P)} pushed it over</b>${neg.length?`; ${money0(-N)} came back the other way, leaving it <b>${money0(G.gap)} over</b>`:""}.`
-            :`<b class="down">${money0(-N)} kept it under</b>${pos.length?`; ${money0(P)} went the other way, leaving <b>${money0(-G.gap)} ${left}</b>`:""}.`}
-    ${G.hot.length?`<b class="up">${n(G.hot.length,"product")} ${G.hot.length===1?"is":"are"} over by more than ${G.hot.length===1?"its":"their"} normal swing: ${money0(hotTot)}.</b>`
-      :G.over.length?`None of the overs is beyond its normal swing, so they are mostly delivery timing.`:""}</div>`;
-  const row=d=>`<tr${tabs.some(t=>t[0]===d.k)?` class="click" onclick="showWhy('${d.k}')"`:""}><td>${d.k===cur?`<b>${d.label}</b>`:d.label}<span class="eg">${d.eg}</span></td><td class="n ${cl(d.v)}">${sg(d.v)}</td></tr>`;
-  const section=(a,isPos)=>!a.length?"":`<tr class="sec"><td colspan="2">${isPos?(upSide?"What pushed it over":"What went the other way"):(upSide?"What pulled it back":"What kept it under")}</td></tr>
-    ${a.map(row).join("")}
-    ${a.length>1?`<tr class="st"><td>${isPos?(upSide?"Pushed it over":"Went the other way"):(upSide?"Pulled it back":"Kept it under")} — total</td><td class="n ${isPos?"pos":"neg"}" id="${isPos?"whypush":"whypull"}">${sg(sumOf(a))}</td></tr>`:""}`;
+    ${TARGET_COGS_PCT}% of ${money0(G.I)} ${m.countdown?"forecast income":"income"+(m.live?" to date":"")}${R.catchup?`, ${R.catchup>0?"less":"plus"} ${money0(Math.abs(R.catchup))} catch-up`:""}.
+    ${withIt.length?`<br>Biggest piece: <b class="${upSide?"up":"down"}">${withIt[0].short||withIt[0].label}, ${sg(withIt[0].v)}</b>.`:""}
+    ${G.hot.length?`<b class="up">${n(G.hot.length,"product")} ${G.hot.length===1?"is":"are"} over by more than ${G.hot.length===1?"its":"their"} normal swing: ${money0(hotTot)}.</b>`:""}</div>`;
+  const row=d=>{ const tk=d.tab||d.k, on=d.k===cur||(d.k==="regular"&&(cur==="over"||cur==="under"||cur==="missing"));
+    return `<tr${tabs.some(t=>t[0]===tk)?` class="click" onclick="showWhy('${tk}')"`:""}><td>${on?`<b>${d.label}</b>`:d.label}<span class="eg">${d.eg}</span></td><td class="n ${cl(d.v)}">${sg(d.v)}</td></tr>`; };
   const walk=`<table class="why"><tbody>
-    ${upSide?section(pos,true)+section(neg,false):section(neg,false)+section(pos,true)}
+    ${withIt.map(row).join("")}
+    ${against.length?`<tr class="sec"><td colspan="2">Going the other way</td></tr>${against.map(row).join("")}`:""}
     <tr class="sum"><td>${m.countdown?(m.proj?(isOver?"Projected over":"Headroom"):(isOver?"Over for the week":"Left to spend")):(G.gap>0?"Over":"Under")+` ${TARGET_COGS_PCT}% of income`}</td>
       <td class="n ${cl(G.gap)}" id="whytot">${sg(G.gap)}</td></tr></tbody></table>`;
   const dim=x=>`<span style="color:var(--dim);font-size:11px">${x}</span>`;
@@ -2867,7 +2870,7 @@ function showWhy(tab){
   modal(`<div class="label">${title}</div>${lead}${walk}${chips}${list}
     <div class="note">Supported = this period's income × each product's rate in ${bl} (what was bought ÷ income). Dollars are at the
       price paid this time; red is more than ${Math.round(WK_HOT*100)}% over and beyond that product's own normal swing. Every row is a
-      sum and the rows add up to the tile. Over, under and not ordered are lines bought most weeks of ${bl}. Lines bought in only a week or two of it — a case, a
+      sum and the rows add up to the tile. The first row is the net of the Over, Under and Not ordered lists below. Over, under and not ordered are lines bought most weeks of ${bl}. Lines bought in only a week or two of it — a case, a
       drum — are taken together, spend against ${bl}'s spend on them, because one case is not "over" and a week without one is
       not a saving. ${bl} itself is its invoices ÷ its income over the baseline weeks (${fmtD(gvizDate(B.from))} to ${fmtD(gvizDate(B.to))}). Tap a row above to list what is in it, and a product for its weeks.
       A short period is partly delivery timing — Friday's delivery is next week's breakfast — so a month says more than a week.${
