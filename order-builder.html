@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v55-1235"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v56-1250"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2799,7 +2799,12 @@ function showWhy(tab){
     {k:"committed",v:R.committed,short:"orders awaiting their invoice",label:"Orders awaiting their invoice",eg:"placed but not invoiced, so not itemised yet"},
     {k:"drafted",v:R.drafted,short:"drafts",label:"Drafts",eg:"orders being built in this browser"},
     {k:"expected",v:R.expected,short:"usual orders still to come",label:"Usual orders still to come",eg:"what the forecast still expects from regular suppliers this week"},
-    {k:"base",v:R.base,short:`${bl} itself against ${TARGET_COGS_PCT}%`,label:`${bl} itself against ${TARGET_COGS_PCT}%`,eg:`the baseline weeks ran at ${pct1(G.basePct)} of income — ${money0(G.baseSpend)} on this income against ${money0(G.I*TARGET_COGS_PCT/100)}`},
+    /* Dates, not the month's name (v56, Adrian 6 Dec: "November barely ran over 30%"). Both were right: the tile for
+       calendar November said 30.2%, this row said 31% — it is the four WHOLE WEEKS 2-29 Nov ($103,256 on $333,120),
+       and the month also holds Sun 1 Nov and Mon 30 Nov ($4,533 on about $23,260). Called "November 2026 itself"
+       it read as a contradiction of the tile, so it now says which days it is and that a calendar month differs. */
+    {k:"base",v:R.base,short:`the baseline weeks against ${TARGET_COGS_PCT}%`,label:`The baseline weeks against ${TARGET_COGS_PCT}%`,
+     eg:`${fmtD(gvizDate(B.from))} to ${fmtD(gvizDate(B.to))} ran at ${G.basePct.toFixed(1)}% of income (their invoices ÷ their income) — ${money0(G.baseSpend)} on this income against ${money0(G.I*TARGET_COGS_PCT/100)}. Whole weeks, so it will not match a calendar month's figure exactly`},
     {k:"catchup",v:R.catchup,short:"catch-up",label:"Catch-up",eg:`this month's tally before ${fmtD(m.period.start)}, folded in by the catch-up chip`}
   ].filter(d=>Math.abs(d.v)>=0.5).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
   /* ONE NUMBER (v55, Adrian 6 Dec 2026: "If we're only $3,333 over spent why does it say $7,611"). v53 split the

@@ -172,7 +172,7 @@ with sync_playwright() as pw:
         P=page.evaluate(J); t=page.locator(".summary .tile").nth(1).inner_text()
         ok(f"[{width}] last week (a baseline week): tally +$180 under, nothing over or under, the whole gap is November vs 30%","+$180" in t and near(P["gap"],-180) and not P["over"] and not P["under"] and not P["price"] and near(P["rows"]["base"],-180) and near(P["rows"]["other"],0) and abs(P["check"])<1e-6 and P["overlap"] and not P["countdown"],P)
         page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); txt=page.inner_text("#obmodal .box")
-        ok(f"[{width}] ...and the modal says so: one thing kept it under, nothing went the other way","WHY THE TALLY IS $180 UNDER — LAST WEEK" in txt.upper() and "Biggest piece: November 2026 itself against 30%, −$180." in " ".join(txt.split()) and "OTHER WAY" not in txt.upper() and "baseline period itself" in txt and page.locator("#whytot").inner_text()=="−$180" and page.locator("#whylist").count()==0,txt[:260])
+        ok(f"[{width}] ...and the modal says so: one thing kept it under, nothing went the other way","WHY THE TALLY IS $180 UNDER — LAST WEEK" in txt.upper() and "Biggest piece: the baseline weeks against 30%, −$180." in " ".join(txt.split()) and "OTHER WAY" not in txt.upper() and "baseline period itself" in txt and page.locator("#whytot").inner_text()=="−$180" and page.locator("#whylist").count()==0,txt[:260])
         page.evaluate("closeModal()")
         # ---- December so far: books, income to date (1-5 Dec = $50,000), everything bought on the 2nd and 3rd
         page.evaluate("setRangeKind('month')"); page.wait_for_function("document.querySelector('.summary').textContent.includes('December')")
@@ -198,7 +198,7 @@ with sync_playwright() as pw:
         ok(f"[{width}] ...the case is one row: $840 spent against November's $210 a week for it = +$630",S["lumpy"]==[["Sparkling NV 750ml",12,840,False]] and near(S["lumpNow"],840) and near(S["lumpAllowed"],210) and near(S["rows"]["lumpy"],630),[S["lumpy"],S["lumpAllowed"]])
         ok(f"[{width}] ...it is in neither Over nor Not ordered, the rest is unchanged, and it all adds up to $1,150 over",not any("Sparkling" in r["d"] for r in S["over"]+S["under"]+S["missing"]) and near(S["rows"]["over"],550) and near(S["rows"]["missing"],-500) and near(S["gap"],1150) and abs(S["check"])<1e-6,S["rows"])
         page.locator(".summary .tile.tap").click(); page.wait_for_selector("#obmodal"); box=page.locator("#obmodal .box"); u=" ".join(box.inner_text().split())
-        ok(f"[{width}] the modal: 'Lines bought only now and then +$630', and November 'ran at 30% of income'","Lines bought only now and then" in u and "+$630" in u and "the baseline weeks ran at 30% of income" in u and page.locator("#whytot").inner_text()=="+$1,150",u[:400])
+        ok(f"[{width}] the modal: 'Lines bought only now and then +$630', and November 'ran at 30% of income'","Lines bought only now and then" in u and "+$630" in u and "02/11/2026 to 29/11/2026 ran at 30.0% of income" in u and "The baseline weeks against 30%" in u and page.locator("#whytot").inner_text()=="+$1,150",u[:400])
         box.locator(".chip",has_text="Now and then").click(); l=" ".join(page.locator("#whylist").inner_text().split())
         ok(f"[{width}] Now and then chip: sparkling 12 EACH, $840, and what November's share allows","Sparkling NV 750ml" in l and "12 EACH" in l and "$840" in l and "November 2026's share allows $210" in l,l)
         if SHOT: page.screenshot(path=f"{SHOT}-why-lumpy-{width}.png")
