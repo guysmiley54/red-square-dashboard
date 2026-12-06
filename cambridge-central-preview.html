@@ -153,6 +153,13 @@
   .wkc-p span{flex:1;min-width:0;position:relative}
   .wkc-p b{position:absolute;left:50%;transform:translateX(-50%);font-size:8px;line-height:11px;color:var(--dim);cursor:default}
   .wkc-p b.up{color:var(--red)} .wkc-p b.down{color:var(--green)}
+  .should{background:var(--ink);color:#fff;border-radius:10px;padding:13px 15px;margin-bottom:8px}
+  .should .k{font-size:11px;color:#c9c9c4;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  .should .v{font-size:34px;font-weight:700;font-family:var(--mono);line-height:1.1;margin-top:3px}
+  .should .v span{font-size:16px;font-weight:600;color:#e4e4df;margin-left:2px;white-space:nowrap}
+  .should .now{font-size:15px;font-weight:600;margin-top:7px;line-height:1.4}
+  .should .sub{font-size:12px;color:#c9c9c4;margin-top:5px;line-height:1.5}
+  .should .ov{color:#ff95a3} .should .bz{color:#86e29b} .should .sf{color:#f6c177}
   .pbar{position:relative;height:6px;background:#ecebe7;border-radius:3px;margin:9px 0 3px}
   .pbar i{position:absolute;left:0;top:0;bottom:0;background:#9a9a96;border-radius:3px} .pbar i.hot{background:var(--red)}
   .pbar b{position:absolute;top:-4px;width:2px;height:14px;background:var(--ink);border-radius:1px}
@@ -218,7 +225,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v51-1130-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v52-1125-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -3492,7 +3499,22 @@ function phWeekly(p){
     if(R.inBase>=R.n) verdict=`These ${R.n} weeks are the baseline, so they match it by definition`;
     else if(R.inBase>0) verdict+=` · ${R.inBase} of these weeks are in the baseline`;
   }
-  const tiles=`<div class="grid3" style="margin-bottom:8px">
+  /* LOUDER (v52, Adrian 6 Dec 2026: "The recommendation is there but should be LOUDER" — it was a bold line in
+     the Baseline tile's small print). It is the one figure on this page to act on, so it leads the card, in
+     the largest type on it: the order, then where buying stands against it, then why it differs from normal. */
+  const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-L.expect:0;
+  const should=W.rate!=null&&L.expect!=null?`<div class="should" id="wkshould">
+    <div class="k">This week's order should be</div>
+    <div class="v">${qn(L.expect)} ${esc(unit)}${shouldDollars(L)?` <span>${shouldDollars(L).replace(" (","").replace(")","")}</span>`:""}</div>
+    <div class="now">${!(L.qty>0)?`Nothing bought yet this week — ${qn(L.expect)} ${esc(unit)} to go.`
+      :Math.abs(gapQ)<0.05?`${qn(L.qty)} bought so far — bang on.`
+      :gapQ>0?`${qn(L.qty)} bought so far — <span class="ov">${qn(gapQ)} ${esc(unit)} over${overDollars(gapQ,dPrice).replace(" · ",", ")}</span>.`
+      :`${qn(L.qty)} bought so far — ${qn(-gapQ)} ${esc(unit)} to go${overDollars(gapQ,dPrice).replace(" · ",", ")}.`}</div>
+    <div class="sub">${L.vsNormal==null?`${money0(L.income)} forecast × the ${bWord} rate.`
+      :Math.abs(L.vsNormal)<0.02?`${money0(L.income)} forecast, about a normal week.`
+      :`${money0(L.income)} forecast is <b class="${L.vsNormal>0?"bz":"sf"}">${busyWords(L.vsNormal)}</b> (${money0(L.normal)}), which would be ${qn(W.rate*L.normal)} — so <b class="${L.vsNormal>0?"bz":"sf"}">${qn(Math.abs(L.expect-W.rate*L.normal))} ${esc(unit)} ${L.vsNormal>0?"more":"less"} than normal</b>.`}</div>
+  </div>`:"";
+  const tiles=should+`<div class="grid3" style="margin-bottom:8px">
     <div class="tile${L.hot?" over":""}" style="padding:9px 12px">
       <div class="k">This week so far</div>
       <div class="v" style="font-size:20px">${qn(L.qty)} ${esc(unit)}</div>
@@ -3509,9 +3531,7 @@ function phWeekly(p){
     <div class="tile" style="padding:9px 12px">
       <div class="k">${W.rate==null||mode==="rolling"?"Usual rate":mode==="period"?"Baseline — "+esc(WK_BASELINE.label):"Baseline rate"}</div>
       <div class="v" style="font-size:20px">${W.rate!=null?per10k(W.rate)+" per $10k":"—"}</div>
-      <div class="sub">${W.rate!=null&&L.expect!=null?`<span id="wkshould" style="display:block;margin-bottom:5px;color:var(--ink)"><b>This week that is ${qn(L.expect)} ${esc(unit)}${shouldDollars(L)}</b> at the
-          ${money0(L.income)} forecast. ${L.vsNormal==null?"":Math.abs(L.vsNormal)<0.02?`That is about a normal week (${money0(L.normal)}).`
-            :`A normal week (${money0(L.normal)}) is ${qn(W.rate*L.normal)} — this one is running <b style="font-weight:700;color:var(${L.vsNormal>0?"--green":"--amber"})">${busyWords(L.vsNormal).replace(" than a normal week","")}</b>, so the right order is ${qn(Math.abs(L.expect-W.rate*L.normal))} ${esc(unit)} ${L.vsNormal>0?"more":"less"}.`}</span>`:""}${W.rate!=null?(
+      <div class="sub">${W.rate!=null?(
           mode==="period"?`Everything bought ÷ all income over the ${W.base.n} weeks ${fmtD(W.base.from)} to ${fmtD(W.base.to)}. Every week is measured against this.`
           :mode==="before"?`Bought too rarely in ${esc(WK_BASELINE.label)} to set a rate from that month, so this is everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks).`
           :`${W.skipped?`Nothing was bought in ${esc(WK_BASELINE.label)}, so it has no baseline — this is its running usual instead. `:""}Everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks). The last ${WK_RECENT} weeks are kept out, so a jump can't lift its own benchmark.`)
@@ -4480,7 +4500,7 @@ ${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budge
     <h2>A product's page</h2>
     <p>Tap any product. <b>By week</b> is whether we are buying more of it than trade justifies: a bar for what was bought
       each week (the <b>Should be</b> column: the order that week called for — more in a busy week, less in a soft one —
-      and the Baseline tile says what this week comes to at the current forecast, against a normal week), and a line for what that week's income supports at the product's baseline rate (everything bought ÷ all
+      and the black panel at the top says what this week's order should be at the current forecast, where buying stands against it, and how the week compares with a normal one), and a line for what that week's income supports at the product's baseline rate (everything bought ÷ all
       income across ${esc(WK_BASELINE.label)}; a product bought too rarely that month uses its whole history up to the end
       of it, and one not bought at all that month has no baseline). The baseline stays put, so buying more for a few weeks can't raise its own benchmark. Bars riding above the line week after
       week is the signal; one tall bar after a short one is delivery timing. Tap a week for its deliveries and invoices.
