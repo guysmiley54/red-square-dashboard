@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v59-1100-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v60-1120-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2210,6 +2210,7 @@ function renderReports(){
   document.getElementById("app").innerHTML=`${warnBar()}${summaryBar(m)}
     <div class="grid2">${repBoughtCard(range,prods)}${repSoldCard(range)}</div>
     ${repOverCard(range,prods)}
+    ${repWatchCard()}
     ${repWasteCard(range)}
     ${repCreepCard(range,prods)}`;
 }
@@ -2553,7 +2554,11 @@ function baselineFor(key){
   const sig=LINES.length+"|"+SALES.length+"|"+fmtISO(new Date());
   if(WK_BL.sig!==sig) WK_BL={sig,m:{}};
   if(!(key in WK_BL.m)){ const W=weeklyUsage(key);
-    WK_BL.m[key]=W&&W.rate!=null&&W.base?{rate:W.rate,sd:W.sd,mode:W.base.mode,hist:W.hist.map(o=>({s:+o.start,e:+o.end,q:o.qty}))}:null; }
+    let wk=null;
+    if(W&&W.rate!=null){ const L=W.live, P=W.weeks.length>1?W.weeks[W.weeks.length-2]:null; let price=null;
+      for(let i=W.weeks.length-1;i>=0&&price==null;i--) if(W.weeks[i].buys.length) price=W.weeks[i].buys[0].price;
+      wk={qty:L.qty,expect:L.expect,target:L.target,carryIn:L.carryIn||0,prevQty:P?P.qty:null,price}; }   // this week, for 10 to watch
+    WK_BL.m[key]=W&&W.rate!=null&&W.base?{rate:W.rate,sd:W.sd,mode:W.base.mode,wk,hist:W.hist.map(o=>({s:+o.start,e:+o.end,q:o.qty}))}:null; }
   return WK_BL.m[key];
 }
 /* The most ever bought in any n consecutive weeks of a product's history, leaving out weeks the range itself covers. */
@@ -2636,6 +2641,68 @@ function repOverCard(range,prods){
       more than Week. The arrow on Price is a price change against before the range — that part is the supplier's doing, not
       the order's.${O.noBase?` ${O.noBase} product${O.noBase===1?"":"s"} bought in the range ${O.noBase===1?"has":"have"} no baseline (new, or not bought in ${esc(WK_BASELINE.label)}) and ${O.noBase===1?"is":"are"} left out.`:""}${
       overlap?` Part of this range is the baseline period itself, where products match their baseline by definition.`:""} Tap a row for its weeks.</div></div>`;
+}
+
+/* ================= REPORTS: 10 TO WATCH (v60, preview only — Adrian 9 Dec 2026) =================
+   "Perhaps a card on the reports side to watch the 10 most volatile items and an indication of where they sit
+   this week, baseline (independent of any other week) and one that takes the previous week into consideration."
+
+   The product page now leads with ONE order figure (the week's Should be less last week's carry-over). Whether
+   that is a better figure than the plain one is exactly what is being tried, so this card puts the two side by
+   side for the lines where they differ most, without opening ten pages.
+
+   Most volatile = the swing weeklyUsage already measures (how far a week normally lands from its own long-run
+   rate), in DOLLARS at the latest price — the same rule as Top 10 over baseline: a garnish at ±200% must not
+   outrank bacon at ±16%. Only lines on the period's own rate (bought in most weeks of the baseline period): a
+   case of wine every two months "swings" enormously and is not a buying habit to watch.
+
+   Always the week in progress, whatever the date chips say — an order is only ever for this week. */
+function watchList(now){
+  if(!WK_BASELINE) return null;
+  const today=now||new Date(), [y,m,d]=WK_BASELINE.from.split("-").map(Number);
+  const normal=dowProfile(dailySales(SALES),weekStart(mid(today)),DOW_WEEKS).reduce((a,v)=>a+v,0);
+  const rows=[];
+  rangeProducts({start:new Date(y,m-1,d),end:endOfDay(today)}).forEach(p=>{
+    const b=baselineFor(p.key), w=b&&b.wk;
+    if(!b||b.mode!=="period"||!w||w.expect==null||w.target==null) return;
+    const price=w.price||p.price, swingD=b.sd*price, typical=b.rate*normal;
+    if(!(swingD>=1)) return;
+    rows.push({p,sd:b.sd,price,swingD,cv:typical>0?b.sd/typical:null,qty:w.qty,expect:w.expect,target:w.target,carry:w.carryIn,prevQty:w.prevQty,
+      gapB:w.qty-w.expect,gapT:w.qty-w.target,tolB:Math.max(0.05,0.02*w.expect),tolT:Math.max(0.05,0.02*w.target)});
+  });
+  rows.sort((a,b)=>b.swingD-a.swingD);
+  return {rows:rows.slice(0,10),all:rows.length};
+}
+function repWatchCard(){
+  const Wl=watchList(); if(!Wl) return "";
+  const head=`<div class="label">10 to watch — the lines that swing most, this week</div>`;
+  if(!Wl.rows.length) return `<div class="card" id="watch">${head}<div class="note">No line bought most weeks swings enough to list.</div></div>`;
+  const st=(gap,tol)=>Math.abs(gap)<tol?`<span style="color:var(--dim)">bang on</span>`:gap>0?`<span class="up">${qn(gap)} over</span>`:`<span style="color:var(--dim)">${qn(-gap)} to go</span>`;
+  const pastT=Wl.rows.filter(r=>r.gapT>=r.tolT).length, pastB=Wl.rows.filter(r=>r.gapB>=r.tolB).length, n=Wl.rows.length;
+  return `<div class="card" id="watch">${head}
+    <div style="font-size:13px;margin-bottom:8px">${pastT?`<b class="up">${pastT}</b> of these ${n} ${pastT===1?"is":"are"} already past the order that allows for last week`:`None of these ${n} is past the order that allows for last week`}${
+      pastB?`; <b class="up">${pastB}</b> ${pastB===1?"is":"are"} past the baseline order as well.`:pastT?`; none is past the baseline order.`:"."}</div>
+    <table><thead><tr><th>Product</th><th class="num hide-sm" title="How far a week's buying normally lands from this line's own long-run rate">Swing a week</th>
+      <th class="num hide-sm" title="Last week's buying against what last week called for — what is carried into this week">Last week</th>
+      <th class="num">Bought</th><th class="num" title="This week's forecast income × the baseline rate, on its own">Baseline</th>
+      <th class="num" title="The baseline order less what came in over last week, or plus what came in under"><span class="hide-sm">With last week</span><span class="show-sm">+ last wk</span></th>
+      <th class="hide-sm" style="width:17%"></th></tr></thead>
+    <tbody>${Wl.rows.map(r=>{
+      const top=Math.max(r.expect,r.target,r.qty)*1.08||1, u=r.p.unit?` <span style="color:var(--dim);font-size:11px">${esc(r.p.unit)}</span>`:"";
+      return `<tr class="click" onclick="go('rprod::${encodeURIComponent(r.p.key)}')">
+        <td><b>${esc(r.p.desc)}</b><div class="hide-sm" style="color:var(--dim);font-size:11px">${esc(r.p.supplier)}</div></td>
+        <td class="num hide-sm" title="About ${money0(r.swingD)} a week at ${money(r.price)}">±${qn(r.sd)}${u}${r.cv!=null?`<div style="color:var(--dim);font-size:11px">±${Math.round(r.cv*100)}% · ${money0(r.swingD)}</div>`:""}</td>
+        <td class="num hide-sm"${r.prevQty!=null?` title="${qn(r.prevQty)} bought against ${qn(r.prevQty-r.carry)}"`:""}>${Math.abs(r.carry)<0.05?`<span style="color:var(--dim)">in line</span>`
+          :`<span class="${r.carry>0?"up":""}">${r.carry>0?"+":"−"}${qn(Math.abs(r.carry))}</span>`}${r.prevQty!=null&&Math.abs(r.carry)>=0.05?`<div style="color:var(--dim);font-size:11px">${qn(r.prevQty)} against ${qn(r.prevQty-r.carry)}</div>`:""}</td>
+        <td class="num"><b>${qn(r.qty)}</b></td>
+        <td class="num">${qn(r.expect)}<div style="font-size:11px">${st(r.gapB,r.tolB)}</div></td>
+        <td class="num"><b>${qn(r.target)}</b><div style="font-size:11px">${st(r.gapT,r.tolT)}</div></td>
+        <td class="hide-sm"><div class="pbar" title="Filled: bought so far. Black tick: the baseline order. Amber tick: the order allowing for last week."><i class="${r.gapT>=r.tolT?"hot":""}" style="width:${Math.min(100,r.qty/top*100).toFixed(1)}%"></i><b style="left:${(r.expect/top*100).toFixed(1)}%"></b><b style="left:${(r.target/top*100).toFixed(1)}%;background:var(--amber)"></b></div></td></tr>`; }).join("")}</tbody></table>
+    <div class="note">The ${n} lines bought most weeks whose buying swings most from week to week, in dollars at today's price${Wl.all>n?` (of ${Wl.all})`:""}. Always
+      the week in progress, whatever the dates above say. <b>Baseline</b> is this week's forecast income × the line's baseline rate (${esc(WK_BASELINE.label)}),
+      on its own. <b>With last week</b> is that less what came in over last week, or plus what came in under — the figure the product
+      page leads with. Under each is where buying stands against it so far. On the bar: filled is bought so far, the black tick is the
+      baseline order, the amber tick the order allowing for last week; red once buying is past the amber one. Tap a row for its weeks.</div></div>`;
 }
 
 /* ================= WHY THE TILE SAYS WHAT IT SAYS (v49, Adrian 6 Dec 2026) =================

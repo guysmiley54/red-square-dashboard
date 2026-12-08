@@ -89,6 +89,34 @@ with sync_playwright() as pw:
         over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
         ok(f"[{width}] no sideways scroll",over<=0,over)
         if SHOT: page.screenshot(path=f"{SHOT}-carry-{width}.png",full_page=True)
+        # ---- Reports: 10 to watch (v60). October made uneven without touching November's rate:
+        #      bacon 30 and 50 (swing 5 a week, $137.50), milk 80 and 120 (swing 10, $30); chicken and eggs never move
+        page.evaluate("""()=>{ const set=(re,wk,q)=>LINES.forEach(l=>{ if(re.test(l.desc)&&/Cambridge/.test(l.venue)&&fmtISO(weekStart(l.date))===wk){ l.qty=q; l.total=q*l.price; } });
+          set(/Bacon/,'2026-10-05',30); set(/Bacon/,'2026-10-12',50); set(/Milk/,'2026-10-05',80); set(/Milk/,'2026-10-12',120); WK_BL={sig:"",m:{}}; go('reports'); }""")
+        page.wait_for_selector("#watch table")
+        wr=[flat(t) for t in page.locator("#watch tbody tr").all_inner_texts()]
+        ok(f"[{width}] 10 to watch lists bacon then milk — the two that swing, biggest dollars first — and not chicken, eggs or truffle oil",len(wr)==2 and wr[0].startswith("Bacon") and wr[1].startswith("Milk"),wr)
+        wl=page.evaluate("watchList().rows.map(r=>[r.sd,r.swingD,r.carry,r.qty,r.expect,r.target,r.prevQty])")
+        ok(f"[{width}] bacon: swing 5 a week ($137.50), last week +20 (60 against 40), 16 bought, baseline 40, with last week 20",near(wl[0],[5,137.5,20,16,40,20,60]),wl)
+        ok(f"[{width}] milk: swing 10 ($30), last week 30 under (70 against 100), nothing bought, baseline 100, with last week 130",near(wl[1],[10,30,-30,0,100,130,70]),wl)
+        if width==1100: ok("the bacon row reads: ±5, +20 (60 against 40), 16, 40 with 24 to go, 20 with 4 to go",
+                           "±5 EACH ±13% · $138" in wr[0] and "+20 60 against 40" in wr[0] and wr[0].endswith("16 40 24 to go 20 4 to go"),wr[0])
+        else: ok("[390] on a phone the row is name, bought, baseline, with last week",wr[0]=="Bacon Rindless 2.5kg 16 40 24 to go 20 4 to go",wr[0])
+        wt=flat(page.locator("#watch").inner_text())
+        ok(f"[{width}] nothing is past either order yet, and it says so","None of these 2 is past the order that allows for last week." in wt,wt[:200])
+        page.evaluate("""()=>{ LINES.forEach(l=>{ if(/Bacon/.test(l.desc)&&/Cambridge/.test(l.venue)&&fmtISO(weekStart(l.date))==='2026-12-07'){ l.qty=30; l.total=30*l.price; } }); WK_BL={sig:"",m:{}}; route(); }""")
+        wt=flat(page.locator("#watch").inner_text())
+        ok(f"[{width}] 30 bought: past the 20 that allows for last week (10 over), not past the baseline 40 (10 to go)",
+           "1 of these 2 is already past the order that allows for last week; none is past the baseline order." in wt and "30 40 10 to go 20 10 over" in wt,wt[:400])
+        over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
+        ok(f"[{width}] no sideways scroll on Reports",over<=0,over)
+        page.evaluate("setRangeKind('month')"); page.wait_for_selector("#watch table")
+        ok(f"[{width}] the card is this week whatever the date chips say","30 40 10 to go 20 10 over" in flat(page.locator("#watch").inner_text()))
+        wide=page.evaluate("(()=>{const c=document.getElementById('watch'); return [c.scrollWidth-c.clientWidth, Math.round(c.getBoundingClientRect().right)-document.documentElement.clientWidth];})()")
+        ok(f"[{width}] ...and stays inside the screen there too",wide[0]<=0 and wide[1]<=0,wide)
+        if SHOT: page.locator("#watch").screenshot(path=f"{SHOT}-watch-{width}.png")
+        page.locator("#watch tbody tr").first.click(); page.wait_for_selector("#wkshould")
+        ok(f"[{width}] tapping a row opens that product's weeks","Bacon" in page.inner_text("#app"))
         ok(f"[{width}] no page errors",not errs,errs); ctx.close()
         # ---------------- Wed 23 Dec: the chain
         serve=fixture(dt.date(2026,12,22),[("W2",dt.date(2026,12,9),20),("W3",dt.date(2026,12,16),40),("W4",dt.date(2026,12,22),10)])
