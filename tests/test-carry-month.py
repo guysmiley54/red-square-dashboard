@@ -119,6 +119,13 @@ with sync_playwright() as pw:
         mt=flat(page.locator("#wkmonth").inner_text())
         ok(f"[{width}] the month tile says 10 over and what the week left needs",
            mt.upper().startswith("DECEMBER SO FAR — WEEK 4 OF 5 170 EACH 10 EACH OVER THE 160 THAT INCOME SUPPORTS TO THE END OF THIS WEEK · ABOUT $") and "The week left would need to average 30, not 40, to finish December on the baseline." in mt,mt)
+        # within 2% is not "over": 60, 40, 60 and 1.5 so far is 161.5 against 160, and this week's 20.3 against 20 is bang on
+        page.evaluate(SETQ,["2026-12-21",1.5]); page.evaluate(SETQ,["2026-12-14",61.2])
+        mt=flat(page.locator("#wkmonth").inner_text())
+        ok(f"[{width}] a hair over reads level, with no catch-up line","LEVEL WITH THE 160 THAT INCOME SUPPORTS" in mt.upper() and "would need to average" not in mt and page.locator("#wkmonth.over, #wkmonth.amber").count()==0,mt)
+        page.evaluate(SETQ,["2026-12-21",19]); should=flat(page.locator("#wkshould").inner_text())
+        ok(f"[{width}] 19 bought against an order of 18.8 is bang on, not 0.2 over","SHOULD BE 18.8 EACH" in should.upper() and "19 bought so far — bang on." in should,should)
+        page.evaluate(SETQ,["2026-12-21",10]); page.evaluate(SETQ,["2026-12-14",60])
         r=page.evaluate(SETQ,["2026-11-30",90])
         ok(f"[{width}] 25% over the month so far (200 against 160) turns the tile amber",page.locator("#wkmonth.amber").count()==1,r["m"])
         r=page.evaluate(SETQ,["2026-12-14",100])

@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v58-1045-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v58-1050-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -3616,12 +3616,15 @@ function phWeekly(p){
      as it did in v56: the week's own Should be, and This week so far in the first tile. */
   const cIn=BV?(L.carryIn||0):0, T=BV&&L.target!=null?L.target:L.expect, P=W.weeks.length>1?W.weeks[W.weeks.length-2]:null;
   const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-T:0;
+  /* With a carry in it the order is rarely a round number, and "8 bought against 7.9 — 0.1 CTN over, about $4" is
+     noise (eggs, 9 Dec). Crystal Ball calls anything within 2% bang on; off, the old 0.05 stands. */
+  const tolQ=BV?Math.max(0.05,0.02*(T||0)):0.05;
   const tDol=T!=null&&L.pUse>0&&T*L.pUse>=1?`about ${money0(T*L.pUse)}`:"";
   const should=W.rate!=null&&L.expect!=null?`<div class="should" id="wkshould">
     <div class="k">This week's order should be</div>
     <div class="v">${qn(T)} ${esc(unit)}${tDol?` <span>${tDol}</span>`:""}</div>
     <div class="now">${!(L.qty>0)?(T<0.05?`Nothing bought yet this week, and nothing needed — last week's delivery covers it.`:`Nothing bought yet this week — ${qn(T)} ${esc(unit)} to go.`)
-      :Math.abs(gapQ)<0.05?`${qn(L.qty)} bought so far — bang on.`
+      :Math.abs(gapQ)<tolQ?`${qn(L.qty)} bought so far — bang on.`
       :gapQ>0?`${qn(L.qty)} bought so far — <span class="ov">${qn(gapQ)} ${esc(unit)} over${overDollars(gapQ,dPrice).replace(" · ",", ")}</span>.`
       :`${qn(L.qty)} bought so far — ${qn(-gapQ)} ${esc(unit)} to go${overDollars(gapQ,dPrice).replace(" · ",", ")}.`}</div>
     ${cIn&&P?`<div class="sub" id="wkcarry">${qn(L.expect)} for the week, ${cIn>0?`less <b class="sf">${qn(Math.min(cIn,L.expect))} carried over</b> from last week`
@@ -3637,13 +3640,14 @@ function phWeekly(p){
   const M=BV?W.month:null, fut=M&&L.normal>0?W.rate*L.normal:(L.expect||0);
   let mTile="";
   if(M){
-    const d=M.qty-M.expect, over=d>=0.05, rel=M.expect>0?d/M.expect:0, budget=M.expect+M.left*fut;
+    const tolM=Math.max(0.05,0.02*M.expect), d=M.qty-M.expect, over=d>=tolM, level=Math.abs(d)<tolM, rel=M.expect>0?d/M.expect:0, budget=M.expect+M.left*fut;
     const scale=Math.max(budget,M.qty)*1.04||1, need=M.left?Math.max(0,fut-d/M.left):0;
     const mbar=`<div class="pbar" title="The bar is ${esc(M.label)} at forecast income (about ${qn(budget)}). Filled: bought so far. Tick: where income says buying should stand at the end of this week."><i class="${rel>WK_HOT?"hot":""}" style="width:${Math.min(100,M.qty/scale*100).toFixed(1)}%"></i><b style="left:${(M.expect/scale*100).toFixed(1)}%"></b></div>`;
     mTile=`<div class="tile${rel>WK_HOT?" over":rel>WK_HIGH?" amber":""}" id="wkmonth" style="padding:9px 12px">
       <div class="k">${esc(M.label)} so far — week ${M.weekNo} of ${M.total}</div>
       <div class="v" style="font-size:20px">${qn(M.qty)} ${esc(unit)}</div>
       <div class="sub">${over?`<b class="${rel>WK_HOT?"up":""}"${rel>WK_HIGH&&rel<=WK_HOT?` style="color:var(--amber)"`:""}>${overWords(d,unit)}</b> the ${qn(M.expect)} that income supports to the end of this week${overDollars(d,M.qty?M.spend/M.qty:p.price)}`
+          :level?`level with the ${qn(M.expect)} that income supports to the end of this week`
           :`of the ${qn(M.expect)} that income supports to the end of this week`}${mbar}<span style="color:#999">${
           over&&M.left&&need<0.05?`More than the ${M.left===1?"week":M.left+" weeks"} left can win back, so ${esc(M.label)} will finish over the ${bWord}. `
           :over&&M.left?`The ${M.left===1?"week":M.left+" weeks"} left would need to average ${qn(need)}, not ${qn(fut)}, to finish ${esc(M.label)} on the ${bWord}. `
