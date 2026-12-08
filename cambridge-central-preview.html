@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v56-1250-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v57-1100-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -3482,6 +3482,45 @@ function weeklyUsage(key,now){
     o.hot=o.expect!=null&&o.qty-o.expect>Math.max(WK_HOT*o.expect,2*sd)&&o.qty-o.expect>0
           &&(mode==="period"||o.qty>maxOther(o));
   });
+  /* CARRY-OVER (v57, preview only — Adrian 9 Dec 2026: "would it make sense to only include the previous week to
+     help correct course, as the horse has already bolted on other periods").
+
+     Last week's over or under comes off (or goes onto) this week's order: what came in over last week is the
+     only surplus that can still be on the shelf. It is ONE week deep, but it is not simply "last week against
+     its Should be" — that echoes. 62 against 41 makes this week 20; buy the 20 as asked and next week would
+     read "21 under last week, order 62". So a week that bought light BECAUSE it was carrying a surplus is not
+     under, and a week that bought heavy because it was carrying a shortfall is not over; whatever of an old
+     carry was not corrected within the week is dropped, not rolled on — that part is the month tile's job.
+       carrying +c:  d >= 0 -> d (old surplus forgiven, this week's carried)   d < 0 -> min(0, d + c)
+       carrying -c:  d <= 0 -> d                                              d > 0 -> max(0, d + c)
+     where d is bought less Should be. A week with no usable income breaks the chain. */
+  let carry=0;
+  weeks.forEach(o=>{
+    if(o.expect==null){ o.carryIn=0; o.target=null; carry=0; return; }
+    o.carryIn=Math.abs(carry)<0.05?0:carry;
+    o.target=Math.max(0,o.expect-o.carryIn);
+    const d=o.qty-o.expect, c=o.carryIn;
+    carry = c>0 ? (d>=0?d:Math.min(0,d+c)) : c<0 ? (d<=0?d:Math.max(0,d+c)) : d;
+  });
+  /* THE MONTH SO FAR (v57, preview only — same message: "how much has been bought for the month (should we lock
+     this to full week ranges only?) and how this week is going in relation").
+
+     Whole Monday-to-Sunday weeks only: income and the forecast are weekly, and half a week of buying against
+     half a week of income is mostly delivery days. A week belongs to the month most of its days fall in (the
+     month of its Thursday) — which is how the November baseline is already cut, 2/11 to 29/11. What the month
+     supports is each week's own Should be added up, so a busy week earns more and a soft one less. This is a
+     scoreboard: it never sets the order — a month of over-buying cannot be bought back in one week. */
+  let month=null;
+  if(rate!=null&&live.expect!=null){
+    const mOf=d=>{ const t=addD(d,3); return t.getFullYear()*12+t.getMonth(); }, lm=mOf(live.start);
+    let a=live.start, z=live.start, left=0;
+    while(mOf(addD(a,-7))===lm) a=addD(a,-7);
+    while(mOf(addD(z,7))===lm){ z=addD(z,7); left++; }
+    const total=Math.round((mid(z)-mid(a))/6048e5)+1;
+    const inM=weeks.filter(o=>mOf(o.start)===lm&&o.expect!=null);
+    month={label:addD(live.start,3).toLocaleDateString("en-AU",{month:"long"}),from:a,to:addD(z,6),weekNo:total-left,total,left,
+           n:inM.length,qty:sum(inM,o=>o.qty),expect:sum(inM,o=>o.expect),spend:sum(inM,o=>o.spend)};
+  }
   let rec=null;
   if(recent.length){
     const q=sum(recent,o=>o.qty), inc=sum(recent,o=>o.income);
@@ -3497,7 +3536,7 @@ function weeklyUsage(key,now){
     }
   }
   const skipped=mode==="rolling"&&!!B&&hist.some(o=>o.qty>0);
-  return {weeks,live,rate,sd,rec,hist,skipped,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end,mode}:null};
+  return {weeks,live,rate,sd,rec,month,hist,skipped,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end,mode}:null};
 }
 /* Quantity per $10k of income. Three significant figures whatever the item: bacon is 5.05, saffron 0.0031. */
 const per10k=r=>{ if(r==null) return "—"; const v=r*1e4; return v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v>=1?v.toFixed(2):String(+v.toPrecision(2)); };
@@ -3569,26 +3608,53 @@ function phWeekly(p){
   /* LOUDER (v52, Adrian 6 Dec 2026: "The recommendation is there but should be LOUDER" — it was a bold line in
      the Baseline tile's small print). It is the one figure on this page to act on, so it leads the card, in
      the largest type on it: the order, then where buying stands against it, then why it differs from normal. */
-  const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-L.expect:0;
+  /* v57 (preview): the figure to act on is the week's Should be less whatever came in over last week (or plus
+     what came in under) — see CARRY-OVER in weeklyUsage. With nothing carried it reads exactly as before. The
+     carry line states both numbers and no more: Ange reads this, and "62 bought against 40.7" needs no adjective. */
+  const cIn=L.carryIn||0, T=L.target!=null?L.target:L.expect, P=W.weeks.length>1?W.weeks[W.weeks.length-2]:null;
+  const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-T:0;
+  const tDol=T!=null&&L.pUse>0&&T*L.pUse>=1?`about ${money0(T*L.pUse)}`:"";
   const should=W.rate!=null&&L.expect!=null?`<div class="should" id="wkshould">
     <div class="k">This week's order should be</div>
-    <div class="v">${qn(L.expect)} ${esc(unit)}${shouldDollars(L)?` <span>${shouldDollars(L).replace(" (","").replace(")","")}</span>`:""}</div>
-    <div class="now">${!(L.qty>0)?`Nothing bought yet this week — ${qn(L.expect)} ${esc(unit)} to go.`
+    <div class="v">${qn(T)} ${esc(unit)}${tDol?` <span>${tDol}</span>`:""}</div>
+    <div class="now">${!(L.qty>0)?(T<0.05?`Nothing bought yet this week, and nothing needed — last week's delivery covers it.`:`Nothing bought yet this week — ${qn(T)} ${esc(unit)} to go.`)
       :Math.abs(gapQ)<0.05?`${qn(L.qty)} bought so far — bang on.`
       :gapQ>0?`${qn(L.qty)} bought so far — <span class="ov">${qn(gapQ)} ${esc(unit)} over${overDollars(gapQ,dPrice).replace(" · ",", ")}</span>.`
       :`${qn(L.qty)} bought so far — ${qn(-gapQ)} ${esc(unit)} to go${overDollars(gapQ,dPrice).replace(" · ",", ")}.`}</div>
+    ${cIn&&P?`<div class="sub" id="wkcarry">${qn(L.expect)} for the week, ${cIn>0?`less <b class="sf">${qn(Math.min(cIn,L.expect))} carried over</b> from last week`
+        :`plus <b class="bz">${qn(-cIn)}</b> that last week came in under`} (${qn(P.qty)} bought against ${qn(P.qty-cIn)})${cIn>L.expect?` — ${qn(cIn-L.expect)} more than this week needs`:""}.</div>`:""}
     <div class="sub">${L.vsNormal==null?`${money0(L.income)} forecast × the ${bWord} rate.`
       :Math.abs(L.vsNormal)<0.02?`${money0(L.income)} forecast, about a normal week.`
       :`${money0(L.income)} forecast is <b class="${L.vsNormal>0?"bz":"sf"}">${busyWords(L.vsNormal)}</b> (${money0(L.normal)}), which would be ${qn(W.rate*L.normal)} — so <b class="${L.vsNormal>0?"bz":"sf"}">${qn(Math.abs(L.expect-W.rate*L.normal))} ${esc(unit)} ${L.vsNormal>0?"more":"less"} than normal</b>.`}</div>
   </div>`:"";
+  /* THE MONTH SO FAR (v57, preview) takes the first tile. "This week so far" had become the Should panel in small
+     print. The bar is the whole month at forecast income: filled to what has been bought, the tick where income
+     says buying should stand at the end of this week. Over, it says what the weeks left would need to average —
+     spread across them, because that is achievable and "20 left for the month" in week three is not. */
+  const M=W.month, fut=M&&L.normal>0?W.rate*L.normal:(L.expect||0);
+  let mTile="";
+  if(M){
+    const d=M.qty-M.expect, over=d>=0.05, rel=M.expect>0?d/M.expect:0, budget=M.expect+M.left*fut;
+    const scale=Math.max(budget,M.qty)*1.04||1, need=M.left?Math.max(0,fut-d/M.left):0;
+    const mbar=`<div class="pbar" title="The bar is ${esc(M.label)} at forecast income (about ${qn(budget)}). Filled: bought so far. Tick: where income says buying should stand at the end of this week."><i class="${rel>WK_HOT?"hot":""}" style="width:${Math.min(100,M.qty/scale*100).toFixed(1)}%"></i><b style="left:${(M.expect/scale*100).toFixed(1)}%"></b></div>`;
+    mTile=`<div class="tile${rel>WK_HOT?" over":rel>WK_HIGH?" amber":""}" id="wkmonth" style="padding:9px 12px">
+      <div class="k">${esc(M.label)} so far — week ${M.weekNo} of ${M.total}</div>
+      <div class="v" style="font-size:20px">${qn(M.qty)} ${esc(unit)}</div>
+      <div class="sub">${over?`<b class="${rel>WK_HOT?"up":""}"${rel>WK_HIGH&&rel<=WK_HOT?` style="color:var(--amber)"`:""}>${overWords(d,unit)}</b> the ${qn(M.expect)} that income supports to the end of this week${overDollars(d,M.qty?M.spend/M.qty:p.price)}`
+          :`of the ${qn(M.expect)} that income supports to the end of this week`}${mbar}<span style="color:#999">${
+          over&&M.left&&need<0.05?`More than the ${M.left===1?"week":M.left+" weeks"} left can win back, so ${esc(M.label)} will finish over the ${bWord}. `
+          :over&&M.left?`The ${M.left===1?"week":M.left+" weeks"} left would need to average ${qn(need)}, not ${qn(fut)}, to finish ${esc(M.label)} on the ${bWord}. `
+          :over?`Last week of ${esc(M.label)}. `:""}Whole weeks, ${dmy(M.from)} to ${dmy(M.to)}${M.left?` · about ${qn(budget)} for the month`:""}.</span></div>
+    </div>`;
+  }
   const tiles=should+`<div class="grid3" style="margin-bottom:8px">
-    <div class="tile${L.hot?" over":""}" style="padding:9px 12px">
+    ${mTile||`<div class="tile${L.hot?" over":""}" style="padding:9px 12px">
       <div class="k">This week so far</div>
       <div class="v" style="font-size:20px">${qn(L.qty)} ${esc(unit)}</div>
       <div class="sub">${L.expect!=null?(liveOver?`<b class="${L.hot?"up":""}">${overWords(L.qty-L.expect,unit)}</b> the ${qn(L.expect)} that forecast income (${money0(L.income)}) supports${overDollars(L.qty-L.expect,L.qty?L.spend/L.qty:p.price)}`
           :`of about ${qn(L.expect)} that forecast income (${money0(L.income)}) supports`)+pbar
         :`${L.buys.length} delivery(s) · ${money0(L.spend)}`}</div>
-    </div>
+    </div>`}
     <div class="tile${R&&R.status==="hot"?" over":R&&R.status==="high"?" amber":""}" style="padding:9px 12px">
       <div class="k">Last ${R?R.n:WK_RECENT} full weeks</div>
       <div class="v" style="font-size:20px">${R?qn(R.qty/R.n)+" "+esc(unit)+" a week":"—"}</div>
@@ -3648,7 +3714,9 @@ function phWeekly(p){
       a week's use — Friday's delivery feeds the following week — so a tall bar after a short one is timing; go by the
       ${WK_RECENT}-week figure. A week is only marked red when it is more than ${Math.round(WK_HOT*100)}% over and beyond this item's own normal
       week-to-week swing. <b>Should be</b> is that week's income × the ${bWord} rate — the order the week actually called for, so a busy week
-      asks for more and a soft one for less; the % beside Income is that week against a normal one (each weekday's average
+      asks for more and a soft one for less. <b>This week's order</b> is its Should be less what came in over last week, or plus what
+      came in under — one week back only, and a week that bought light to use up a surplus is not counted as under. <b>${W.month?esc(W.month.label)+" so far":"The month"}</b> is
+      whole weeks, each counted in the month most of its days fall in; the % beside Income is that week against a normal one (each weekday's average
       over the ${DOW_WEEKS} weeks before it). Over / under is bought less Should be, in ${esc(unit||"units")}. Avg price is what
       was paid per ${esc(unit||"unit")} that week; ▲ ▼ mark a week the unit price changed. Tap a week for its deliveries and invoices.</div>`;
   setTimeout(()=>wkRead(n-1),0);
