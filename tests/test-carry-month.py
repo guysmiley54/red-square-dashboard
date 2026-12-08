@@ -1,4 +1,5 @@
 """The product page's carry-over and month-so-far (v57, preview first — Adrian 9 Dec 2026).
+Both show only with Crystal Ball on (v58); off, the page reads as it did before.
 
 Uses test-why-gap.py's fixture (bacon 40 a week at $25, income a flat $10,000 a day, so every week supports 40)
 and runs it on past the week of 30 Nov, which bought 60.
@@ -54,14 +55,25 @@ def load(b,width,clock,serve):
     key=page.evaluate("LINES.find(l=>/Bacon/.test(l.desc)&&/Cambridge/.test(l.venue)).key")
     page.evaluate("k=>go('rprod::'+encodeURIComponent(k))",key); page.wait_for_selector("#wkshould")
     return ctx,page,errs
+def crystal(page,on):
+    if page.evaluate("BV")!=on: page.evaluate("toggleBV()")
+    page.wait_for_function("on=>(document.getElementById('wkmonth')!==null)===on",arg=on)
 with sync_playwright() as pw:
     b=pw.chromium.launch()
     for width in (1100,390):
         # ---------------- Wed 9 Dec 10:00 Hobart: last week 20 over, 16 bought so far this week
         serve=fixture(dt.date(2026,12,8),[("W2",dt.date(2026,12,8),16)])
         ctx,page,errs=load(b,width,dt.datetime(2026,12,8,23,0,0,tzinfo=dt.timezone.utc),serve)
+        # Crystal Ball off (as the page opens): nothing of v57 shows
+        should=flat(page.locator("#wkshould").inner_text()); txt=page.inner_text("#app")
+        ok(f"[{width}] Crystal Ball off: the order is the week's own 40, 16 bought, 24 to go — no carry line",
+           should.upper().startswith("THIS WEEK'S ORDER SHOULD BE 40 EACH ABOUT $1,100 16 BOUGHT SO FAR — 24 EACH TO GO, ABOUT $660.") and page.locator("#wkcarry").count()==0,should)
+        ok(f"[{width}] ...the first tile is This week so far, with no month tile and no word of either under the table",
+           page.locator("#wkmonth").count()==0 and flat(page.locator(".grid3 .tile").nth(0).inner_text()).upper().startswith("THIS WEEK SO FAR 16 EACH OF ABOUT 40")
+           and "one week back only" not in txt and "December so far" not in txt,flat(page.locator(".grid3 .tile").nth(0).inner_text()))
+        crystal(page,True)
         should=flat(page.locator("#wkshould").inner_text())
-        ok(f"[{width}] the order is 20, not 40: the week less last week's 20 over; 16 bought, 4 to go",
+        ok(f"[{width}] Crystal Ball on: the order is 20, not 40: the week less last week's 20 over; 16 bought, 4 to go",
            should.upper().startswith("THIS WEEK'S ORDER SHOULD BE 20 EACH ABOUT $550 16 BOUGHT SO FAR — 4 EACH TO GO, ABOUT $110."),should)
         carry=flat(page.locator("#wkcarry").inner_text())
         ok(f"[{width}] ...and says where the 20 went, in numbers only",carry=="40 for the week, less 20 carried over from last week (60 bought against 40).",carry)
@@ -82,10 +94,14 @@ with sync_playwright() as pw:
         over=page.evaluate("document.documentElement.scrollWidth-document.documentElement.clientWidth")
         ok(f"[{width}] no sideways scroll",over<=0,over)
         if SHOT: page.screenshot(path=f"{SHOT}-carry-{width}.png",full_page=True)
+        crystal(page,False)
+        ok(f"[{width}] Crystal Ball off again: back to 40 and This week so far",flat(page.locator("#wkshould").inner_text()).upper().startswith("THIS WEEK'S ORDER SHOULD BE 40 EACH")
+           and page.locator("#wkcarry").count()==0 and "THIS WEEK SO FAR" in page.locator(".grid3 .tile").nth(0).inner_text().upper())
         ok(f"[{width}] no page errors",not errs,errs); ctx.close()
         # ---------------- Wed 23 Dec: the chain
         serve=fixture(dt.date(2026,12,22),[("W2",dt.date(2026,12,9),20),("W3",dt.date(2026,12,16),40),("W4",dt.date(2026,12,22),10)])
         ctx,page,errs=load(b,width,dt.datetime(2026,12,22,23,0,0,tzinfo=dt.timezone.utc),serve)
+        crystal(page,True)
         r=page.evaluate(SETQ,["2026-12-14",40])
         ok(f"[{width}] 60, then the 20 asked for, then 40: orders 40, 20, 40, 40 — buying the 20 does not echo",near(r["t"],[40,20,40,40]) and r["c"]==0,r)
         ok(f"[{width}] ...and with nothing carried there is no carry line",page.locator("#wkcarry").count()==0)

@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v57-1100-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v58-1045-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -3611,7 +3611,10 @@ function phWeekly(p){
   /* v57 (preview): the figure to act on is the week's Should be less whatever came in over last week (or plus
      what came in under) — see CARRY-OVER in weeklyUsage. With nothing carried it reads exactly as before. The
      carry line states both numbers and no more: Ange reads this, and "62 bought against 40.7" needs no adjective. */
-  const cIn=L.carryIn||0, T=L.target!=null?L.target:L.expect, P=W.weeks.length>1?W.weeks[W.weeks.length-2]:null;
+  /* v58 (preview, Adrian 9 Dec: "how about this info box only looks like this when the crystal ball is on?"). The
+     carry-over and the month tile are the looking-ahead view, so they belong to Crystal Ball. Off, the page reads
+     as it did in v56: the week's own Should be, and This week so far in the first tile. */
+  const cIn=BV?(L.carryIn||0):0, T=BV&&L.target!=null?L.target:L.expect, P=W.weeks.length>1?W.weeks[W.weeks.length-2]:null;
   const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-T:0;
   const tDol=T!=null&&L.pUse>0&&T*L.pUse>=1?`about ${money0(T*L.pUse)}`:"";
   const should=W.rate!=null&&L.expect!=null?`<div class="should" id="wkshould">
@@ -3631,7 +3634,7 @@ function phWeekly(p){
      print. The bar is the whole month at forecast income: filled to what has been bought, the tick where income
      says buying should stand at the end of this week. Over, it says what the weeks left would need to average —
      spread across them, because that is achievable and "20 left for the month" in week three is not. */
-  const M=W.month, fut=M&&L.normal>0?W.rate*L.normal:(L.expect||0);
+  const M=BV?W.month:null, fut=M&&L.normal>0?W.rate*L.normal:(L.expect||0);
   let mTile="";
   if(M){
     const d=M.qty-M.expect, over=d>=0.05, rel=M.expect>0?d/M.expect:0, budget=M.expect+M.left*fut;
@@ -3714,9 +3717,9 @@ function phWeekly(p){
       a week's use — Friday's delivery feeds the following week — so a tall bar after a short one is timing; go by the
       ${WK_RECENT}-week figure. A week is only marked red when it is more than ${Math.round(WK_HOT*100)}% over and beyond this item's own normal
       week-to-week swing. <b>Should be</b> is that week's income × the ${bWord} rate — the order the week actually called for, so a busy week
-      asks for more and a soft one for less. <b>This week's order</b> is its Should be less what came in over last week, or plus what
+      asks for more and a soft one for less${BV&&W.rate!=null?`. <b>This week's order</b> is its Should be less what came in over last week, or plus what
       came in under — one week back only, and a week that bought light to use up a surplus is not counted as under. <b>${W.month?esc(W.month.label)+" so far":"The month"}</b> is
-      whole weeks, each counted in the month most of its days fall in; the % beside Income is that week against a normal one (each weekday's average
+      whole weeks, each counted in the month most of its days fall in`:""}; the % beside Income is that week against a normal one (each weekday's average
       over the ${DOW_WEEKS} weeks before it). Over / under is bought less Should be, in ${esc(unit||"units")}. Avg price is what
       was paid per ${esc(unit||"unit")} that week; ▲ ▼ mark a week the unit price changed. Tap a week for its deliveries and invoices.</div>`;
   setTimeout(()=>wkRead(n-1),0);
