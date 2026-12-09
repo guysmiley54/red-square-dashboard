@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v60-1120-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v61-1135-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -2647,9 +2647,9 @@ function repOverCard(range,prods){
    "Perhaps a card on the reports side to watch the 10 most volatile items and an indication of where they sit
    this week, baseline (independent of any other week) and one that takes the previous week into consideration."
 
-   The product page now leads with ONE order figure (the week's Should be less last week's carry-over). Whether
-   that is a better figure than the plain one is exactly what is being tried, so this card puts the two side by
-   side for the lines where they differ most, without opening ten pages.
+   The product page gives two order figures — the week's own Should be, and that allowing for last week's
+   carry-over. Which is the better one to order to is exactly what is being tried, so this card puts the two
+   side by side for the lines where they differ most, without opening ten pages.
 
    Most volatile = the swing weeklyUsage already measures (how far a week normally lands from its own long-run
    rate), in DOLLARS at the latest price — the same rule as Top 10 over baseline: a garnish at ±200% must not
@@ -2700,8 +2700,8 @@ function repWatchCard(){
         <td class="hide-sm"><div class="pbar" title="Filled: bought so far. Black tick: the baseline order. Amber tick: the order allowing for last week."><i class="${r.gapT>=r.tolT?"hot":""}" style="width:${Math.min(100,r.qty/top*100).toFixed(1)}%"></i><b style="left:${(r.expect/top*100).toFixed(1)}%"></b><b style="left:${(r.target/top*100).toFixed(1)}%;background:var(--amber)"></b></div></td></tr>`; }).join("")}</tbody></table>
     <div class="note">The ${n} lines bought most weeks whose buying swings most from week to week, in dollars at today's price${Wl.all>n?` (of ${Wl.all})`:""}. Always
       the week in progress, whatever the dates above say. <b>Baseline</b> is this week's forecast income × the line's baseline rate (${esc(WK_BASELINE.label)}),
-      on its own. <b>With last week</b> is that less what came in over last week, or plus what came in under — the figure the product
-      page leads with. Under each is where buying stands against it so far. On the bar: filled is bought so far, the black tick is the
+      on its own. <b>With last week</b> is that less what came in over last week, or plus what came in under — the second
+      figure on the product page. Under each is where buying stands against it so far. On the bar: filled is bought so far, the black tick is the
       baseline order, the amber tick the order allowing for last week; red once buying is past the amber one. Tap a row for its weeks.</div></div>`;
 }
 
@@ -3675,26 +3675,28 @@ function phWeekly(p){
   /* LOUDER (v52, Adrian 6 Dec 2026: "The recommendation is there but should be LOUDER" — it was a bold line in
      the Baseline tile's small print). It is the one figure on this page to act on, so it leads the card, in
      the largest type on it: the order, then where buying stands against it, then why it differs from normal. */
-  /* v57 (preview): the figure to act on is the week's Should be less whatever came in over last week (or plus
-     what came in under) — see CARRY-OVER in weeklyUsage. With nothing carried it reads exactly as before. The
-     carry line states both numbers and no more: Ange reads this, and "62 bought against 40.7" needs no adjective. */
-  /* Tried behind Crystal Ball (v58, 9 Dec) and taken straight back out: "I don't like this better, revert". The
-     carry-over and the month tile show whatever Crystal Ball is set to. */
+  /* TWO FIGURES, BASELINE FIRST (v61 preview, Adrian 9 Dec: "is this an improvement on the build we had at the start
+     of the day?" ... "ok do it"). v57 led the panel with the week's Should be less last week's carry-over. On
+     real data that was right for steady lines (bacon, eggs) and wrong for lumpy ones — striploin, not bought
+     last week, read "order 19.8" against a usual 9.9. So the panel leads with the week's own Should be again,
+     exactly as v56 had it, and the carry-over figure sits under it as a second opinion: "Allowing for last
+     week". Reports' 10 to watch shows the pair for the lines that swing most, to judge which to trust.
+     (v58 put the carry-over behind Crystal Ball; v59 took that back out the same morning.) */
   const cIn=L.carryIn||0, T=L.target!=null?L.target:L.expect, P=W.weeks.length>1?W.weeks[W.weeks.length-2]:null;
-  const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-T:0;
-  /* With a carry in it the order is rarely a round number, and "8 bought against 7.9 — 0.1 CTN over, about $4" is
-     noise (eggs, 9 Dec). Anything within 2% is bang on. */
-  const tolQ=Math.max(0.05,0.02*(T||0));
-  const tDol=T!=null&&L.pUse>0&&T*L.pUse>=1?`about ${money0(T*L.pUse)}`:"";
+  const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-L.expect:0;
+  /* Against the carry-over figure anything within 2% is bang on: it is rarely a round number, and "8 bought
+     against 7.9 — 0.1 CTN over" is noise (eggs, 9 Dec). */
+  const gapT=L.qty-(T||0), tolT=Math.max(0.05,0.02*(T||0));
   const should=W.rate!=null&&L.expect!=null?`<div class="should" id="wkshould">
     <div class="k">This week's order should be</div>
-    <div class="v">${qn(T)} ${esc(unit)}${tDol?` <span>${tDol}</span>`:""}</div>
-    <div class="now">${!(L.qty>0)?(T<0.05?`Nothing bought yet this week, and nothing needed — last week's delivery covers it.`:`Nothing bought yet this week — ${qn(T)} ${esc(unit)} to go.`)
-      :Math.abs(gapQ)<tolQ?`${qn(L.qty)} bought so far — bang on.`
+    <div class="v">${qn(L.expect)} ${esc(unit)}${shouldDollars(L)?` <span>${shouldDollars(L).replace(" (","").replace(")","")}</span>`:""}</div>
+    <div class="now">${!(L.qty>0)?`Nothing bought yet this week — ${qn(L.expect)} ${esc(unit)} to go.`
+      :Math.abs(gapQ)<0.05?`${qn(L.qty)} bought so far — bang on.`
       :gapQ>0?`${qn(L.qty)} bought so far — <span class="ov">${qn(gapQ)} ${esc(unit)} over${overDollars(gapQ,dPrice).replace(" · ",", ")}</span>.`
       :`${qn(L.qty)} bought so far — ${qn(-gapQ)} ${esc(unit)} to go${overDollars(gapQ,dPrice).replace(" · ",", ")}.`}</div>
-    ${cIn&&P?`<div class="sub" id="wkcarry">${qn(L.expect)} for the week, ${cIn>0?`less <b class="sf">${qn(Math.min(cIn,L.expect))} carried over</b> from last week`
-        :`plus <b class="bz">${qn(-cIn)}</b> that last week came in under`} (${qn(P.qty)} bought against ${qn(P.qty-cIn)})${cIn>L.expect?` — ${qn(cIn-L.expect)} more than this week needs`:""}.</div>`:""}
+    ${cIn&&P?`<div class="now" id="wkcarry" style="font-weight:500;font-size:14px">Allowing for last week: ${T<0.05?`<b>nothing more needed</b>`
+        :`<b>${qn(T)} ${esc(unit)}</b> — ${Math.abs(gapT)<tolT?"bang on":gapT>0?`<span class="ov">${qn(gapT)} over</span>`:`${qn(-gapT)} to go`}`}.
+      <span style="color:#c9c9c4;font-weight:400">Last week came in ${qn(Math.abs(cIn))} ${cIn>0?"over":"under"} (${qn(P.qty)} bought against ${qn(P.qty-cIn)}).</span></div>`:""}
     <div class="sub">${L.vsNormal==null?`${money0(L.income)} forecast × the ${bWord} rate.`
       :Math.abs(L.vsNormal)<0.02?`${money0(L.income)} forecast, about a normal week.`
       :`${money0(L.income)} forecast is <b class="${L.vsNormal>0?"bz":"sf"}">${busyWords(L.vsNormal)}</b> (${money0(L.normal)}), which would be ${qn(W.rate*L.normal)} — so <b class="${L.vsNormal>0?"bz":"sf"}">${qn(Math.abs(L.expect-W.rate*L.normal))} ${esc(unit)} ${L.vsNormal>0?"more":"less"} than normal</b>.`}</div>
@@ -3787,7 +3789,7 @@ function phWeekly(p){
       a week's use — Friday's delivery feeds the following week — so a tall bar after a short one is timing; go by the
       ${WK_RECENT}-week figure. A week is only marked red when it is more than ${Math.round(WK_HOT*100)}% over and beyond this item's own normal
       week-to-week swing. <b>Should be</b> is that week's income × the ${bWord} rate — the order the week actually called for, so a busy week
-      asks for more and a soft one for less${W.rate!=null?`. <b>This week's order</b> is its Should be less what came in over last week, or plus what
+      asks for more and a soft one for less${W.rate!=null?`. <b>Allowing for last week</b> is this week's Should be less what came in over last week, or plus what
       came in under — one week back only, and a week that bought light to use up a surplus is not counted as under. <b>${W.month?esc(W.month.label)+" so far":"The month"}</b> is
       whole weeks, each counted in the month most of its days fall in`:""}; the % beside Income is that week against a normal one (each weekday's average
       over the ${DOW_WEEKS} weeks before it). Over / under is bought less Should be, in ${esc(unit||"units")}. Avg price is what

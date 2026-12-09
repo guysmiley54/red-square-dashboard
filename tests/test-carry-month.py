@@ -4,8 +4,11 @@ Both show whatever Crystal Ball is set to (v58 put them behind it; v59 took that
 Uses test-why-gap.py's fixture (bacon 40 a week at $25, income a flat $10,000 a day, so every week supports 40)
 and runs it on past the week of 30 Nov, which bought 60.
 
+The panel leads with the week's own Should be, as it always has; the carry-over figure sits under it as
+"Allowing for last week" (v61 — v57 led with it, and on real data that was wrong for lumpy lines).
+
   Clock Wed 9 Dec — week of 7/12 in progress, 16 bought on the Tuesday at $27.50
-    order     40 for the week less the 20 over last week = 20, about $550;  16 bought so far, 4 to go, about $110
+    order     40, about $1,100; 16 bought so far, 24 to go.  Allowing for last week (20 over): 20, 4 to go
     December  weeks 30/11 and 7/12 of five (30/11 to 3/1): 76 bought of the 80 supported; about 200 for the month
 
   Clock Wed 23 Dec — 30/11 bought 60, 7/12 bought 20 (as asked), 14/12 bought 40, 21/12 has 10 so far
@@ -68,10 +71,12 @@ with sync_playwright() as pw:
         ok(f"[{width}] Crystal Ball on or off, the order panel and the month tile read the same",cb[0]==cb[1] and "20 EACH" in cb[0] and "DECEMBER SO FAR" in cb[0].upper(),cb)
         page.evaluate("toggleBV()"); page.wait_for_timeout(300)
         should=flat(page.locator("#wkshould").inner_text())
-        ok(f"[{width}] the order is 20, not 40: the week less last week's 20 over; 16 bought, 4 to go",
-           should.upper().startswith("THIS WEEK'S ORDER SHOULD BE 20 EACH ABOUT $550 16 BOUGHT SO FAR — 4 EACH TO GO, ABOUT $110."),should)
+        ok(f"[{width}] the panel leads with the week's own 40, as before: 16 bought, 24 to go",
+           should.upper().startswith("THIS WEEK'S ORDER SHOULD BE 40 EACH ABOUT $1,100 16 BOUGHT SO FAR — 24 EACH TO GO, ABOUT $660."),should)
         carry=flat(page.locator("#wkcarry").inner_text())
-        ok(f"[{width}] ...and says where the 20 went, in numbers only",carry=="40 for the week, less 20 carried over from last week (60 bought against 40).",carry)
+        ok(f"[{width}] ...with the second figure under it: 20 allowing for last week, 4 to go, and why — in numbers only",carry=="Allowing for last week: 20 EACH — 4 to go. Last week came in 20 over (60 bought against 40).",carry)
+        sz=page.evaluate("(()=>{const f=q=>parseFloat(getComputedStyle(document.querySelector(q)).fontSize); return [f('#wkshould .v'),f('#wkcarry')];})()")
+        ok(f"[{width}] ...and the baseline figure is the loud one",sz[0]>2*sz[1],sz)
         ok(f"[{width}] ...with the forecast line still under it","$70,000 forecast, about a normal week." in should,should)
         mt=flat(page.locator("#wkmonth").inner_text())
         ok(f"[{width}] December so far is week 2 of 5: 76 of the 80 supported to the end of this week",
@@ -94,7 +99,8 @@ with sync_playwright() as pw:
         page.evaluate("""()=>{ const set=(re,wk,q)=>LINES.forEach(l=>{ if(re.test(l.desc)&&/Cambridge/.test(l.venue)&&fmtISO(weekStart(l.date))===wk){ l.qty=q; l.total=q*l.price; } });
           set(/Bacon/,'2026-10-05',30); set(/Bacon/,'2026-10-12',50); set(/Milk/,'2026-10-05',80); set(/Milk/,'2026-10-12',120); WK_BL={sig:"",m:{}}; go('reports'); }""")
         page.wait_for_selector("#watch table")
-        wr=[flat(t) for t in page.locator("#watch tbody tr").all_inner_texts()]
+        page.wait_for_timeout(400)   # Reports paints again as the week's sales land; read the rows in one go, from the page as it stands
+        wr=[flat(t) for t in page.evaluate("[...document.querySelectorAll('#watch tbody tr')].map(r=>r.innerText)")]
         ok(f"[{width}] 10 to watch lists bacon then milk — the two that swing, biggest dollars first — and not chicken, eggs or truffle oil",len(wr)==2 and wr[0].startswith("Bacon") and wr[1].startswith("Milk"),wr)
         wl=page.evaluate("watchList().rows.map(r=>[r.sd,r.swingD,r.carry,r.qty,r.expect,r.target,r.prevQty])")
         ok(f"[{width}] bacon: swing 5 a week ($137.50), last week +20 (60 against 40), 16 bought, baseline 40, with last week 20",near(wl[0],[5,137.5,20,16,40,20,60]),wl)
@@ -127,7 +133,8 @@ with sync_playwright() as pw:
         r=page.evaluate(SETQ,["2026-12-14",50]); ok(f"[{width}] last week 50: this week 30",near(r["t"],[40,20,40,30]),r)
         r=page.evaluate(SETQ,["2026-12-14",30]); ok(f"[{width}] last week 30: this week 50",near(r["t"],[40,20,40,50]),r)
         carry=flat(page.locator("#wkcarry").inner_text())
-        ok(f"[{width}] ...said as room, with the numbers",carry=="40 for the week, plus 10 that last week came in under (30 bought against 40).",carry)
+        ok(f"[{width}] ...said with the numbers, under a headline that is still 40",carry=="Allowing for last week: 50 EACH — 40 to go. Last week came in 10 under (30 bought against 40)."
+           and "SHOULD BE 40 EACH" in flat(page.locator("#wkshould").inner_text()).upper(),carry)
         page.evaluate(SETQ,["2026-12-14",40])
         r=page.evaluate(SETQ,["2026-12-07",40]); ok(f"[{width}] the 20 over ignored (40 bought): dropped after a week, not rolled on",near(r["t"],[40,20,40,40]),r)
         r=page.evaluate(SETQ,["2026-12-07",30]); ok(f"[{width}] half corrected (30): the other half is dropped too",near(r["t"],[40,20,40,40]),r)
@@ -143,14 +150,14 @@ with sync_playwright() as pw:
         mt=flat(page.locator("#wkmonth").inner_text())
         ok(f"[{width}] a hair over reads level, with no catch-up line","LEVEL WITH THE 160 THAT INCOME SUPPORTS" in mt.upper() and "would need to average" not in mt and page.locator("#wkmonth.over, #wkmonth.amber").count()==0,mt)
         page.evaluate(SETQ,["2026-12-21",19]); should=flat(page.locator("#wkshould").inner_text())
-        ok(f"[{width}] 19 bought against an order of 18.8 is bang on, not 0.2 over","SHOULD BE 18.8 EACH" in should.upper() and "19 bought so far — bang on." in should,should)
+        ok(f"[{width}] 19 bought against 18.8 allowing for last week is bang on, not 0.2 over","Allowing for last week: 18.8 EACH — bang on." in should and "19 bought so far — 21 EACH to go" in should,should)
         page.evaluate(SETQ,["2026-12-21",10]); page.evaluate(SETQ,["2026-12-14",60])
         r=page.evaluate(SETQ,["2026-11-30",90])
         ok(f"[{width}] 25% over the month so far (200 against 160) turns the tile amber",page.locator("#wkmonth.amber").count()==1,r["m"])
         r=page.evaluate(SETQ,["2026-12-14",100])
         should=flat(page.locator("#wkshould").inner_text())
-        ok(f"[{width}] last week 60 over, more than this week needs: order 0, never negative, and it says so",near(r["t"][-1:],[0]) and "SHOULD BE 0 EACH" in should.upper()
-           and "40 for the week, less 40 carried over from last week (100 bought against 40) — 20 more than this week needs." in should,should)
+        ok(f"[{width}] last week 60 over, more than this week needs: never negative — nothing more needed, under a headline still 40",near(r["t"][-1:],[0]) and "SHOULD BE 40 EACH" in should.upper()
+           and "Allowing for last week: nothing more needed. Last week came in 60 over (100 bought against 40)." in should,should)
         mt=flat(page.locator("#wkmonth").inner_text())
         ok(f"[{width}] ...and the month is red, and does not ask the last week to average 0",page.locator("#wkmonth.over").count()==1 and "More than the week left can win back, so December will finish over the baseline." in mt and "average" not in mt,mt)
         if SHOT: page.screenshot(path=f"{SHOT}-month-over-{width}.png",full_page=True)
