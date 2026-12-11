@@ -68,16 +68,57 @@
   .tile .v{font-size:26px;font-weight:700;font-family:var(--mono);line-height:1.15;margin-top:2px}
   .tile .sub{font-size:11px;color:var(--dim);margin-top:3px;line-height:1.45}
   .tile.over .v{color:var(--red)} .tile.good .v{color:var(--green)} .tile.amber .v{color:var(--amber)}
+  .tile.tap{cursor:pointer} .tile.tap:hover,.tile.tap:focus-visible{border-color:#9a9a96;outline:none}
+  .tile .whyhint{float:right;text-transform:none;letter-spacing:0;font-weight:600;color:var(--ink);text-decoration:underline dotted;margin-left:8px}
+  .why tr.sum td{border-top:2px solid var(--ink);border-bottom:none;font-weight:700}
+  .why tr.sec td{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim);font-weight:700;padding:14px 8px 5px;border-bottom:1px solid var(--line)}
+  .why tr.st td{font-weight:700;border-bottom:none}
   .bar{height:12px;border-radius:99px;background:#eee;overflow:hidden;display:flex;margin-top:8px}
   .bar i{display:block;height:100%}
   .bar .b1{background:var(--ink)} .bar .b2{background:#8a8a8a} .bar .b3{background:var(--red)}
+  .bar .b4{background:repeating-linear-gradient(45deg,#c9c9c4 0 4px,#e4e4df 4px 8px)}
   .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin-top:6px}
   .legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}
   .legend .l1:before{background:var(--ink)} .legend .l2:before{background:#8a8a8a} .legend .l3:before{background:var(--red)}
+  .legend .l4:before{background:repeating-linear-gradient(45deg,#c9c9c4 0 2px,#e4e4df 2px 4px)}
+  .pace{display:inline-block;font-size:10px;font-weight:700;padding:1px 7px;border-radius:99px;background:#fbe8eb;color:var(--red);margin-left:6px;white-space:nowrap;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;letter-spacing:.01em}
+  .pace.ok{background:#e6f2e9;color:var(--green)} .pace.dim{background:#eee;color:#666;font-weight:600}
+  .pace.warn{background:#fdf0dc;color:var(--amber)}
+  .why{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+  .why td{padding:7px 8px;border-bottom:1px solid #f0efec;vertical-align:top}
+  .why td.n{text-align:right;font-family:var(--mono);white-space:nowrap;width:110px}
+  .why tr.tot td{border-top:2px solid var(--ink);border-bottom:none;font-weight:700}
+  .why .eg{display:block;font-size:11px;color:var(--dim);margin-top:2px;line-height:1.45}
+  .why .pos{color:var(--red)} .why .neg{color:var(--green)}
+  ul.wc{margin:4px 0 0 18px;padding:0;font-size:13px;line-height:1.5} ul.wc li{margin:4px 0}
+  .bbar{position:relative;height:4px;background:#ecebe7;border-radius:2px;margin:5px 0 1px auto;width:100%;max-width:150px;min-width:70px}
+  .bbar i{position:absolute;left:0;top:0;bottom:0;background:#9a9a96;border-radius:2px}
+  .bbar i.hot{background:var(--red)} .bbar i.warn{background:var(--amber)}
+  .bbar b{position:absolute;top:-3px;width:2px;height:10px;background:var(--ink);border-radius:1px}
   .panels{display:grid;grid-template-columns:1fr 370px;gap:12px;align-items:start}
   .draft{position:sticky;top:104px}
   @media (max-width:900px){.panels{grid-template-columns:1fr}.draft{position:static}.summary{grid-template-columns:1fr}}
-  @media (max-width:600px){.hide-sm{display:none}td,th{padding:7px 5px}#filters{position:static}}
+  .show-sm{display:none}
+  @media (max-width:600px){.show-sm{display:inline}.hide-sm{display:none}td,th{padding:7px 5px}#filters{position:static}}
+  /* "Hunter" (was "Crystal Ball 🪩", was "On track?"; renamed 11 Dec 2026 for Steve, after the TV detective) — the budget
+     view switch. Two-tone: 🕵️ when the live week is on track, 🚨 in red with a slow pulse when it is projected over 30%.
+     in the pill beside the name (Adrian, 5 Nov 2026). Outlined when off,
+     filled when on. On phones the header swipes sideways so every button can be reached. */
+  #bvtoggle{font-size:11px;font-weight:700;border:1.5px solid var(--amber);color:#f3b46b;border-radius:99px;padding:3px 10px;
+    cursor:pointer;white-space:nowrap;letter-spacing:.02em;background:none;line-height:1.2}
+  #bvtoggle:hover{background:rgba(180,83,9,.18)}
+  #bvtoggle.on{background:var(--amber);color:#fff}
+  #bvtoggle.hot{border-color:var(--red);color:#ff7a8a}
+  #bvtoggle.hot:hover{background:rgba(200,16,46,.18)}
+  #bvtoggle.hot.on{background:var(--red);color:#fff}
+  #bvtoggle.hot:not(.on){animation:hunterpulse 2.4s ease-in-out infinite}
+  @keyframes hunterpulse{0%,100%{box-shadow:0 0 0 0 rgba(200,16,46,0)}50%{box-shadow:0 0 0 4px rgba(200,16,46,.35)}}
+  @media (prefers-reduced-motion:reduce){ #bvtoggle.hot{animation:none} }
+  @media (max-width:760px){ header{overflow-x:auto;-webkit-overflow-scrolling:touch} header>*{flex-shrink:0} #buildtag{display:none} }
+  /* Phones: the budget cell stacks — figure, then the pill, then the bar — and the pill drops "ahead of pace",
+     so the supplier table fits the screen (5 Nov 2026). */
+  @media (max-width:600px){ .pace{display:table;margin:3px 0 0 auto} .pace .pl{display:none}
+    .bbar{min-width:56px;max-width:84px} }
   .qty{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden}
   .qty button{width:38px;height:38px;border:none;background:#fff;font-size:19px;font-weight:700;cursor:pointer;line-height:1}
   .qty button:active{background:#eee}
@@ -98,12 +139,52 @@
   .help .b{display:inline-block;width:18px;height:18px;border-radius:50%;background:var(--red);color:#fff;font:700 11px/18px sans-serif;text-align:center;margin-right:4px}
   @media (max-width:760px){.grid2{grid-template-columns:1fr}}
   .sw{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+  /* Weekly buying against income (v43, 6 Dec 2026). One axis, in the product's own unit: bars are what was
+     bought, the line is what that week's income supports at the item's baseline rate. Columns pad rather than gap
+     so a column's centre is exactly (i+.5)/n and the line lands on it. */
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  @media (max-width:760px){.grid3{grid-template-columns:1fr}}
+  .wkc-plot{position:relative;display:flex;align-items:flex-end;height:150px;border-bottom:1px solid var(--line);margin-top:6px}
+  .wkc-plot .c{flex:1;min-width:0;height:100%;display:flex;align-items:flex-end;padding:0 1.5px;cursor:pointer}
+  .wkc-plot .c:hover,.wkc-plot .c.sel{background:#f1f0ec}
+  .wkc-plot .c i{display:block;width:100%;background:#c4c4bf;border-radius:3px 3px 0 0}
+  .wkc-plot .c.hot i{background:var(--red)}
+  .wkc-plot .c.live i{background:repeating-linear-gradient(45deg,#b9b9b4 0 4px,#e4e4df 4px 8px)}
+  .wkc-plot .c.live.hot i{background:repeating-linear-gradient(45deg,var(--red) 0 4px,#eaa3ae 4px 8px)}
+  .wkc-plot svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  .wkc-x{display:flex;height:14px;margin-top:3px}
+  .wkc-x span{flex:1;min-width:0;position:relative}
+  .wkc-x b{position:absolute;left:50%;transform:translateX(-50%);font:400 9px var(--mono);color:var(--dim);white-space:nowrap}
+  .wkc-read{font-size:12px;margin:6px 0 2px;min-height:17px}
+  .wkc-key{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+  tr.wkopen td{background:#faf9f6;font-size:12px;padding-top:4px;padding-bottom:10px}
+  .wkc-p{display:flex;height:11px;margin-top:2px}
+  .wkc-p span{flex:1;min-width:0;position:relative}
+  .wkc-p b{position:absolute;left:50%;transform:translateX(-50%);font-size:8px;line-height:11px;color:var(--dim);cursor:default}
+  .wkc-p b.up{color:var(--red)} .wkc-p b.down{color:var(--green)}
+  .should{background:var(--ink);color:#fff;border-radius:10px;padding:13px 15px;margin-bottom:8px}
+  .should .k{font-size:11px;color:#c9c9c4;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  .should .v{font-size:34px;font-weight:700;font-family:var(--mono);line-height:1.1;margin-top:3px}
+  .should .v span{font-size:16px;font-weight:600;color:#e4e4df;margin-left:2px;white-space:nowrap}
+  .should .now{font-size:15px;font-weight:600;margin-top:7px;line-height:1.4}
+  .should .sub{font-size:12px;color:#c9c9c4;margin-top:5px;line-height:1.5}
+  .should .ov{color:#ff95a3} .should .bz{color:#86e29b} .should .sf{color:#f6c177}
+  .pbar{position:relative;height:6px;background:#ecebe7;border-radius:3px;margin:9px 0 3px}
+  .pbar i{position:absolute;left:0;top:0;bottom:0;background:#9a9a96;border-radius:3px} .pbar i.hot{background:var(--red)}
+  .pbar b{position:absolute;top:-4px;width:2px;height:14px;background:var(--ink);border-radius:1px}
+  .ubar{position:relative;height:6px;background:#ecebe7;border-radius:3px;margin:9px 0 2px}
+  .ubar span{position:absolute;top:0;bottom:0;background:#d3d2cc}
+  .ubar em{position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:#8a8a86}
+  .ubar b{position:absolute;top:-5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--ink)}
+  .ubar b.hot{background:var(--red)} .ubar b.warn{background:var(--amber)}
+  .ubar-x{display:flex;justify-content:space-between;font-size:9px;color:#999;margin-bottom:3px;letter-spacing:.03em}
 </style>
 </head>
 <body>
 <header>
   <div class="brand" onclick="go('')" style="display:flex;align-items:center;gap:10px;cursor:pointer">
     <div class="sq"></div><h1>Glenorchy HQ</h1>
+    <span id="bvtoggle" role="button" tabindex="0" onclick="event.stopPropagation();toggleBV()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();toggleBV()}" title="Where the week will land against 30% — spend forecast like income, a budget per supplier, and why anyone is ahead">Hunter 🕵️</span>
     <span id="buildtag" style="font-size:9px;color:#666"></span></div>
   <div class="tag" id="tagpick"></div>
   <span class="spacer"></span>
@@ -150,8 +231,40 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="ghq-v20-0850"; console.log("Glenorchy HQ "+BUILD_ID);
+const BUILD_ID="ghq-v21-1915"; console.log("Glenorchy HQ "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
+
+/* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
+   supplier, pace pills and bars, the Against budget breakdown — sits behind one switch in the header. Off,
+   the page is the one everyone already knows; on, it is the budget view. Remembered per
+   browser; ?budget=1 or ?budget=0 in the link sets it, so a link can be sent that opens either way. */
+let BV=false;
+try{ BV=localStorage.getItem("ghq_budget_view")==="1"; }catch(e){}
+{ const q=new URLSearchParams(location.search).get("budget");
+  if(q==="1"||q==="0"){ BV=q==="1"; try{ localStorage.setItem("ghq_budget_view",BV?"1":"0"); }catch(e){} } }
+/* HUNTER (11 Dec 2026). The pill reads the LIVE week — not the range on screen, not last week, and whether the
+   budget view is on or not — so the siren is there when it matters even for someone who never switches it on.
+   Same sum as the headroom tile: projected spend (invoiced + ordered + drafts + usual still to come) against 30%
+   of forecast income, with the catch-up if it is switched on. Anything missing or failing → the quiet one. */
+function hunterHot(today){
+  try{
+    if(typeof INV==="undefined"||!INV||!INV.length||typeof SALES==="undefined"||!SALES||!SALES.length) return null;
+    const now=today||new Date(), s=weekStart(now), e=addD(s,6); e.setHours(23,59,59,999);
+    const m=periodModel({start:s,end:e,kind:"week"},now,{catchup:CATCHUP,proj:true});
+    if(!m||!m.countdown||!m.proj||!(m.sales.forecast>0)) return null;
+    return {over:m.remaining<-0.5,by:-m.remaining};
+  }catch(e){ return null; }
+}
+function paintBV(){ const b=document.getElementById("bvtoggle"); if(!b) return;
+  const h=hunterHot(), hot=!!(h&&h.over);
+  b.textContent=hot?"Hunter 🚨":"Hunter 🕵️";
+  b.classList.toggle("hot",hot);
+  /* No data yet (this runs once before the constants further down exist): leave the title in the markup alone. */
+  if(h) b.title=hot?`Hunter's on the case — this week is projected ${money0(h.by)} over ${TARGET_COGS_PCT}%. Tap for who's carrying it and what to do.`
+    :`This week is on track for ${TARGET_COGS_PCT}% — ${money0(-h.by)} of headroom after the usual orders. Tap for the budget view.`;
+  b.classList.toggle("on",BV); b.setAttribute("aria-pressed",BV?"true":"false"); }
+function toggleBV(){ BV=!BV; try{ localStorage.setItem("ghq_budget_view",BV?"1":"0"); }catch(e){} paintBV(); clearCatalogueCache(); renderFilters(); route(); }
+paintBV();
 
 const SHEET_ID       = "1bICxitr-CyU7VF8TLKIZgw7gV2WTKur9AptfmskQNK4"; // BG Ops Data
 const SALES_SHEET_ID = "1QEUnzY43v3wVc6dP0oGPqgL_mvLRVGHnMYwtO3QMJY4"; // BG Sales Data
@@ -922,6 +1035,63 @@ function gstRate(supplier){
 
    A finished period's "left to spend" is budget minus actual, which is the running tally —
    a heavy week after a quiet weekend shows here as the amount to claw back next period. */
+/* SPEND IS FORECAST TOO (Adrian, 4 Nov 2026). Income was forecast for the whole week and spend
+   wasn't, so on a Wednesday three days of invoices sat over seven days of income and COGS read
+   10.9% — it starts near zero every Monday and only tells the truth on Sunday, and the crew read it
+   as room to spend. Spend is now forecast the same way income is, supplier by supplier:
+
+     days gone         what was invoiced;
+     today and later   the larger of what is invoiced for that day and the supplier's usual for
+                       that weekday (the AVG_WEEKS complete weeks before this one — the same window
+                       as the Usual/wk column, so the two reconcile);
+     orders + drafts   money already committed counts, but where it is less than the usual still to
+                       come the usual stands — a draft of the normal order changes nothing, an order
+                       bigger than usual raises the projection.
+
+   It converges on what was actually spent by Sunday night, as the income forecast does. Week mode
+   only: months stay the books to date (the 17 Sep decision below still stands). Known soft spots: a
+   delivery invoiced a day early still meets its usual weekday, and a fortnightly supplier is
+   expected at half an order in its off week. */
+function projectSpend(period,today,open,live){
+  const t=mid(today||new Date()), s0=mid(period.start), h0=addD(s0,-7*AVG_WEEKS);
+  const sup={};
+  /* REGULAR DAYS ONLY, AND A DAY THAT HAS LANDED IS DONE (Adrian, 6 Nov 2026). On a Friday afternoon the first
+     version still expected $2,983, and about half of it was phantom: PFD's Friday was in but sat below their
+     average Friday so it topped it up; one-off bills (a single Saturday Asahi order, the accountant) were spread
+     across every week as a fraction. Now, per supplier and weekday over the AVG_WEEKS weeks before:
+       - a weekday is REGULAR if they delivered on it in at least REG_WEEKS of those weeks, and is expected at
+         their average on the days they did deliver — not diluted by the weeks they didn't;
+       - anything else is occasional and not expected; it counts the moment its invoice lands;
+       - a day on which an invoice from them has already landed is done — one delivery a day. */
+  const S=n=>{ const k=norm(n); return sup[k]||(sup[k]={name:n,invoiced:0,pending:0,usualWk:0,dayAmt:{},invDay:{},
+    usualDay:Array(7).fill(0),regular:Array(7).fill(false),seen:Array(7).fill(0)}); };   // new supplier ordered with no history (11 Dec)
+  INV.forEach(r=>{
+    if(!r.date||!supActive(r.supplier)) return;
+    if(r.date>=h0&&r.date<s0){ const o=S(r.supplier), w=Math.floor((+mid(r.date)-+h0)/(7*864e5)), d=(r.date.getDay()+6)%7, k=w+"|"+d;
+      o.dayAmt[k]=(o.dayAmt[k]||0)+r.total; o.usualWk+=r.total/AVG_WEEKS; }
+    else if(r.date>=period.start&&r.date<=period.end){ const o=S(r.supplier), k=fmtISO(r.date); o.invoiced+=r.total; o.invDay[k]=(o.invDay[k]||0)+r.total; }
+  });
+  Object.values(sup).forEach(o=>{ o.usualDay=Array(7).fill(0); o.regular=Array(7).fill(false); o.seen=Array(7).fill(0);
+    for(let d=0;d<7;d++){ let n=0,t=0; for(let w=0;w<AVG_WEEKS;w++){ const v=o.dayAmt[w+"|"+d]; if(v>0.5){ n++; t+=v; } }
+      o.seen[d]=n; if(n>=REG_WEEKS){ o.regular[d]=true; o.usualDay[d]=t/n; } } });
+  (open||[]).forEach(o=>{ S(o.supplier).pending+=o.total||0; });
+  if(live) Object.values(DRAFTS).forEach(d=>{ if(!d||!d.supplier) return; const v=orderTotals(d.supplier,d.tag).total; if(v) S(d.supplier).pending+=v; });
+  let total=0, invoiced=0, pending=0, expected=0;
+  const bySup={};
+  Object.keys(sup).forEach(k=>{
+    const o=sup[k]; let rest=0; o.days=[];
+    for(let d=mid(period.start); +d<=+period.end; d=addD(d,1)){
+      if(+d<+t) continue;
+      const iso=fmtISO(d), dow=(d.getDay()+6)%7;
+      if(o.invDay[iso]!==undefined||!o.regular[dow]) continue;      // landed already, or not a day they deliver
+      rest+=o.usualDay[dow]; o.days.push({date:d,amt:o.usualDay[dow],seen:o.seen[dow]});
+    }
+    o.rest=rest; o.expected=Math.max(0,rest-o.pending); o.projected=o.invoiced+o.pending+o.expected;
+    total+=o.projected; invoiced+=o.invoiced; pending+=o.pending; expected+=o.expected;
+    bySup[k]=o;
+  });
+  return {total,invoiced,pending,expected,bySup};
+}
 /* FORECAST ONLY IN WEEK MODE (Adrian, 17 Sep). The countdown — income forecast, 30%
    envelope, minus what is used — is a lever for the orders about to go out, and a lever
    needs a short horizon. Over a month "left to spend $8k" is true and useless, and
@@ -929,6 +1099,23 @@ function gstRate(supplier){
    live week is a countdown; anything else is the books to date, no forecast anywhere, and
    the fourth tile is the TALLY: 30% of income to date minus spend to date. Negative is the
    amount to claw back; the week countdown is where it gets clawed back. */
+const REG_WEEKS=3;
+/* Who the forecast still expects this week, and why — opened from "Usual still to come". */
+function showExpected(){
+  const m=weekModel(); if(!m.proj) return;
+  const rows=Object.values(m.proj.bySup).filter(o=>o.expected>0.5).sort((a,b)=>b.expected-a.expected);
+  const dn=d=>d.toLocaleDateString("en-AU",{weekday:"short"});
+  modal(`<div class="label">Still expected this week — ${money0(m.expected)}</div>
+    ${rows.length?`<table><thead><tr><th>Supplier</th><th>When</th><th class="num">Expected</th></tr></thead><tbody>
+      ${rows.map(o=>`<tr><td><b>${esc(o.name)}</b>${o.pending>0.5?`<br><span style="font-size:11px;color:var(--dim)">${money0(o.pending)} already ordered or in a draft counts towards it</span>`:""}</td>
+        <td>${o.days.map(d=>`${dn(d.date)} <span style="font-size:11px;color:var(--dim)">(${d.seen} of ${AVG_WEEKS} wks, ${money0(d.amt)})</span>`).join("<br>")}</td>
+        <td class="num"><b>${money0(o.expected)}</b></td></tr>`).join("")}</tbody></table>`
+      :`<div class="note">Nothing more expected — every supplier's regular days this week have landed.</div>`}
+    <div class="note">A supplier is expected only on a weekday they delivered in at least ${REG_WEEKS} of the last ${AVG_WEEKS} weeks, at their
+      average on those days. Once an invoice from them lands on a day, that day is done. One-off orders aren't forecast — they count
+      when the invoice arrives.</div>
+    <div style="margin-top:12px"><a class="btn outline" onclick="closeModal()">Close</a></div>`);
+}
 function periodModel(period,today,opts){
   opts=opts||{};
   const now=today||new Date(), t=mid(now);
@@ -958,10 +1145,15 @@ function periodModel(period,today,opts){
   }
   const budget=sales.forecast*TARGET_COGS_PCT/100+(catchup?catchup.tally:0);
   const allowed=sales.actual*TARGET_COGS_PCT/100;           // books mode: what 30% of income to date allows
-  return {wk:period,period,live,countdown,catchup,sales,cap,open,committed,drafted,used,budget,remaining:budget-used,
+  /* Countdown: spend is forecast like income (projectSpend). Headroom is what is left once the
+     usual orders still to come are counted, not budget less what has landed so far. */
+  const proj=countdown&&(BV||opts.proj)?projectSpend(period,now,open,live):null;
+  const projected=proj?proj.total:used;
+  return {wk:period,period,live,countdown,catchup,sales,cap,open,committed,drafted,used,budget,remaining:budget-projected,
+    proj,projected,expected:proj?proj.expected:0,
     allowed,tally:allowed-(cap.cogs+committed),
     cogsActual: sales.actual>0?cap.cogs/sales.actual*100:0,
-    cogsProjected: sales.forecast>0?used/sales.forecast*100:0};
+    cogsProjected: sales.forecast>0?projected/sales.forecast*100:0};
 }
 /* Ordering routes: the ordering week, stepped with WEEK_OFF. */
 function weekModel(today){
@@ -1065,6 +1257,80 @@ function stableCat(p){
    buy from fortnightly really does average half as much. `before` is a week start, so the
    current (partial) week never dilutes its own benchmark. Same row filter as spendRows. */
 const AVG_WEEKS=4;
+/* BUDGET, NOT HABIT (Adrian, 4 Nov 2026). Usual/wk measured a supplier against its own last four
+   weeks, so creep became the benchmark: four heavy weeks and the arrows went green. The supplier
+   benchmark is now a BUDGET anchored to income:
+
+     budget = the supplier's share of COGS spend over the BUDGET_WEEKS complete weeks before the range
+              × 30% of the range's income (forecast while the week is live, actual once it is done).
+
+   The shares add to 100%, so every supplier's budget adds to the 30% target — the total can't drift
+   with habit, and when income falls every budget falls with it. Twelve weeks rather than four so one
+   odd week can't move a share much. A supplier with no spend in those weeks has no budget (shown —).
+   The projected COGS % in the header still uses the usual: that is a forecast of what will happen,
+   and it should look bad when habits are bad. */
+const BUDGET_WEEKS=12;
+function budgetShares(before,keyOf,venue){
+  const end=mid(before), start=addD(end,-7*BUDGET_WEEKS), m={}; let tot=0;
+  INV.forEach(r=>{ if(!r.date||r.date<start||r.date>=end||!supActive(r.supplier)) return;
+    tot+=r.total; if(venue&&r.venue!==venue) return; const k=keyOf(r); m[k]=(m[k]||0)+r.total; });
+  if(tot>0) Object.keys(m).forEach(k=>m[k]/=tot); else Object.keys(m).forEach(k=>m[k]=0);
+  return m;
+}
+/* 30% of the income for a period — the forecast while the week is running, actual otherwise. Never
+   the catch-up tally: that is a whole-ledger adjustment, not something to share out by supplier. */
+function budgetPot(period){ const m=periodModel(period,new Date(),{}); return (m.sales.forecast||0)*TARGET_COGS_PCT/100; }
+/* PACE, NOT ARROWS (Adrian, 4 Nov 2026). ▲▼ read backwards (up usually means good) and a green ▼
+   mid-week read as permission to spend when it was only timing. So, while the week runs: nothing,
+   unless a supplier is ahead of its budget-by-today by more than PACE_PCT and PACE_MIN — then a red
+   pill with the dollars. No green while the week is open. Once it is over: a quiet ✓ for under budget,
+   red "$X over" for over. The bar under the budget is spent against budget, with a tick where spend
+   would normally be by today. */
+const PACE_PCT=0.10, PACE_MIN=50;
+function paceOf(spend,budget,toDate,live){
+  if(!(budget>0)) return spend>0?{kind:"none"}:{kind:"blank"};
+  if(live){ const ahead=spend-toDate; return ahead>Math.max(toDate*PACE_PCT,PACE_MIN)?{kind:"hot",amt:ahead}:{kind:"quiet"}; }
+  const over=spend-budget; return over>0.5?{kind:"over",amt:over}:{kind:"done"};
+}
+function pacePill(p){
+  if(p.kind==="hot") return `<span class="pace warn" title="more than its budget allows by ${esc(DAYSHORT)} — open the supplier for why">+${money0(p.amt)}<span class="pl"> ahead of pace</span></span>`;
+  if(p.kind==="over") return `<span class="pace">+${money0(p.amt)}<span class="pl"> over</span></span>`;
+  if(p.kind==="done") return `<span class="pace ok" title="came in under budget">✓</span>`;
+  if(p.kind==="none") return `<span class="pace dim" title="no spend with them in the last ${BUDGET_WEEKS} weeks, so no budget">no budget</span>`;
+  return "";
+}
+function paceBar(spend,budget,toDate,live,kind){
+  if(!(budget>0)) return "";
+  const w=Math.min(100,Math.max(0,spend/budget*100)), t=Math.min(100,Math.max(0,toDate/budget*100));
+  return `<div class="bbar" title="${money0(spend)} of ${money0(budget)}${live?` · ${money0(toDate)} would be normal by ${esc(DAYSHORT)}`:""}"><i class="${kind==="hot"?"warn":kind==="over"?"hot":""}" style="width:${w.toFixed(1)}%"></i>${live?`<b style="left:calc(${t.toFixed(1)}% - 1px)"></b>`:""}</div>`;
+}
+/* One budget cell: the figure, the pill, the bar. */
+function budgetCell(o,live){
+  live=live&&!o.orderIn;
+  const p=paceOf(o.spend,o.budget,o.budgetToDate,live);
+  return `${o.budgetWk?money0(o.budgetWk):'<span style="color:var(--dim)">—</span>'}${pacePill(p)}${paceBar(o.spend,o.budget,o.budgetToDate,live,p.kind)}`;
+}
+/* WEEK'S ORDER IS IN (Adrian, 13 Nov 2026). Asahi delivers once a week, on no fixed day. On a Friday with this
+   week's delivery already in, it read "$432 ahead of pace" and listed usual lines "not in yet — may still come
+   this week": out of touch, and the kind of thing that makes the crew doubt the page. So: how many deliveries a
+   supplier normally makes in a week (the middle of the weeks they delivered at all, over the last AVG_WEEKS,
+   counted only if they delivered in at least REG_WEEKS of them). Once this week has had that many delivery
+   days (an invoice dated ahead counts — it's ordered), its week is treated as complete: measured against the
+   whole week's budget, and missing usual lines are "not on this week's order", not "may still come". */
+function deliveriesPerWeek(name,start){
+  const s0=+mid(start), cnt=Array(AVG_WEEKS).fill(0), seen={};
+  INV.forEach(r=>{ if(r.supplier!==name||!r.date||!(r.total>0.5)) return;
+    const b=Math.round((s0-+mid(r.date))/864e5); if(b<1||b>7*AVG_WEEKS) return;
+    const k=fmtISO(r.date); if(seen[k]) return; seen[k]=1; cnt[Math.ceil(b/7)-1]++; });
+  const act=cnt.filter(c=>c>0).sort((a,b)=>a-b);
+  return act.length<REG_WEEKS?0:act[Math.floor((act.length-1)/2)];
+}
+function weekOrderIn(name,range){
+  const sc=rangeScale(range); if(!sc.live||sc.days!==7) return false;
+  const k=deliveriesPerWeek(name,range.start); if(!k) return false;
+  const seen={}; INV.forEach(r=>{ if(r.supplier===name&&r.date&&r.date>=range.start&&r.date<=range.end&&r.total>0.5) seen[fmtISO(r.date)]=1; });
+  return Object.keys(seen).length>=k;
+}
 function usualWeek(before,keyOf){
   const end=mid(before), start=addD(end,-7*AVG_WEEKS), m={};
   INV.forEach(r=>{ if(!r.date||r.date<start||r.date>=end||!supActive(r.supplier)) return;
@@ -1084,12 +1350,13 @@ function supplierList(now,opts){
   INV.forEach(r=>{
     if(r.type==="manual"||!r.date||+r.date<from||!supActive(r.supplier)) return;
     if(venue&&r.venue!==venue) return;
-    const s=m[r.supplier]||(m[r.supplier]={name:r.supplier,spend:0,week:0,n:0,last:null,priorToDate:[]});
+    const s=m[r.supplier]||(m[r.supplier]={name:r.supplier,spend:0,week:0,n:0,last:null,priorToDate:[],priorFull:[]});
     s.spend+=r.total; s.n++;
     if(r.date>=wk.start&&r.date<=wk.end) s.week+=r.total;
     for(let w=1;w<=WEEKS_BACK;w++){
       const ws=addD(wk.start,-7*w), we=addD(ws,dayOfWeek);
       we.setHours(23,59,59,999);
+      if(r.date>=ws&&r.date<addD(ws,7)) s.priorFull[w]=(s.priorFull[w]||0)+r.total;
       if(r.date>=ws&&r.date<=we){ s.priorToDate[w]=(s.priorToDate[w]||0)+r.total; break; }
     }
     if(!s.last||r.date>s.last) s.last=r.date;
@@ -1105,6 +1372,8 @@ function supplierList(now,opts){
     let sum=0, seen=0;
     for(let w=1;w<=WEEKS_BACK;w++){ if(+addD(wk.start,-7*w)>=from){ sum+=s.priorToDate[w]||0; seen++; } }
     s.usualToDate=seen?sum/seen:null;
+    let full=0; for(let w=1;w<=WEEKS_BACK;w++){ if(+addD(wk.start,-7*w)>=from) full+=s.priorFull[w]||0; }
+    s.usualFrac=full>0?Math.min(1,sum/full):null;
     s.vsUsual=(s.usualToDate!=null&&s.usualToDate>0)?(s.week-s.usualToDate)/s.usualToDate*100:null;
     s.daysSince=Math.round((t-+s.last)/864e5);
     s.lines=LINES.some(l=>l.supplier===s.name&&(!venue||l.venue===venue));
@@ -1209,27 +1478,33 @@ function go(h){ location.hash=h; route(); }
 function warnBar(){ return LOAD_WARN.length?`<div class="err"><b>Some data didn't load.</b><br>${LOAD_WARN.map(esc).join("<br>")}</div>`:""; }
 
 function summaryBar(m){
+  WHY_M=m;                    // what the middle tile explains when tapped (showWhy)
   if(!m.countdown) return booksBar(m);
   const b=Math.max(m.budget,1), seg=v=>Math.max(0,Math.min(100,v/b*100));
-  const over=m.used>m.budget&&m.budget>0;
+  const over=m.projected>m.budget&&m.budget>0;
   const cls=m.cogsProjected<=TARGET_COGS_PCT?"good":"over";
   /* Left to right the way the question is actually asked: what have we spent, what is left,
      what is coming in, and what does that make the percentage. Spend first because it is the
      number being controlled; the COGS % last because it is the consequence of the other
      three rather than something you act on directly. */
   const when=m.period.short||m.period.label||"this week";
+  const tap=!!WK_BASELINE&&m.budget>0, hint=tap?`<span class="whyhint">why ›</span>`:"";
   return `<div class="summary">
     <div class="tile">
       <div class="k">${m.live?"Spent so far":"Spent"} — ${esc(when)}</div>
       <div class="v">${money0(m.cap.cogs)}</div>
       <div class="sub">${m.cap.n} invoice(s) captured${m.committed?` · ${money0(m.committed)} awaiting invoice`:""}${m.drafted?` · ${money0(m.drafted)} in drafts`:""}</div>
     </div>
-    <div class="tile ${over?"over":""}">
-      <div class="k">Left to spend — ${esc(ENTITY)}</div>
-      <div class="v">${m.budget>0?money0(m.remaining):"—"}</div>
+    <div class="tile ${over?"over":""} ${tap?"tap":""}"${whyTap(tap)}>
+${BV?`      <div class="k">Headroom after usual orders — ${esc(ENTITY)}${hint}</div>
+      <div class="v">${m.budget>0?(m.remaining<0?"−":"")+money0(Math.abs(m.remaining)):"—"}</div>
+      <div class="bar"><i class="b1" style="width:${seg(m.cap.cogs)}%"></i><i class="b2" style="width:${seg(m.committed)}%"></i><i class="b3" style="width:${seg(m.drafted)}%"></i><i class="b4" style="width:${seg(m.expected)}%"></i></div>
+      <div class="legend"><span class="l1">Invoiced ${money0(m.cap.cogs)}</span><span class="l2">Awaiting invoice ${money0(m.committed)}</span><span class="l3">Draft ${money0(m.drafted)}</span><span class="l4" style="cursor:pointer;text-decoration:underline dotted" onclick="event.stopPropagation();showExpected()" title="Who's still expected this week">Usual still to come ${money0(m.expected)}</span></div>
+      <div class="sub">${money0(m.projected)} projected of ${money0(m.budget)} — ${TARGET_COGS_PCT}% of forecast income${m.catchup?` ${m.catchup.tally<0?"less":"plus"} ${money0(Math.abs(m.catchup.tally))} ${m.catchup.tally<0?"over":"under"} from ${fmtD(m.catchup.from)} – ${fmtD(m.catchup.to)}`:""}${over?" — <b style='color:var(--red)'>over</b>":""}</div>`:`      <div class="k">Left to spend — ${esc(ENTITY)}${hint}</div>
+      <div class="v">${m.budget>0?(m.remaining<0?"−":"")+money0(Math.abs(m.remaining)):"—"}</div>
       <div class="bar"><i class="b1" style="width:${seg(m.cap.cogs)}%"></i><i class="b2" style="width:${seg(m.committed)}%"></i><i class="b3" style="width:${seg(m.drafted)}%"></i></div>
       <div class="legend"><span class="l1">Invoiced ${money0(m.cap.cogs)}</span><span class="l2">Awaiting invoice ${money0(m.committed)}</span><span class="l3">Draft ${money0(m.drafted)}</span></div>
-      <div class="sub">${money0(m.used)} of ${money0(m.budget)} — ${TARGET_COGS_PCT}% of forecast income${m.catchup?` ${m.catchup.tally<0?"less":"plus"} ${money0(Math.abs(m.catchup.tally))} ${m.catchup.tally<0?"over":"under"} from ${fmtD(m.catchup.from)} – ${fmtD(m.catchup.to)}`:""}${over?" — <b style='color:var(--red)'>over</b>":""}</div>
+      <div class="sub">${money0(m.used)} of ${money0(m.budget)} — ${TARGET_COGS_PCT}% of forecast income${m.catchup?` ${m.catchup.tally<0?"less":"plus"} ${money0(Math.abs(m.catchup.tally))} ${m.catchup.tally<0?"over":"under"} from ${fmtD(m.catchup.from)} – ${fmtD(m.catchup.to)}`:""}${over?" — <b style='color:var(--red)'>over</b>":""}</div>`}
     </div>
     <div class="tile">
       <div class="k">Income — ${esc(when)}</div>
@@ -1239,7 +1514,7 @@ function summaryBar(m){
     <div class="tile ${m.sales.forecast>0?cls:""}">
       <div class="k">COGS %${m.live?" — projected":""} vs ${TARGET_COGS_PCT}%</div>
       <div class="v">${m.sales.forecast>0?pct1(m.cogsProjected):"—"}</div>
-      <div class="sub">${m.live&&m.sales.actual>0?`${pct1(m.cogsActual)} on income so far. `:""}One venue, one set of books.</div>
+${BV?`      <div class="sub">${money0(m.projected)} projected spend on ${money0(m.sales.forecast)} forecast income.${m.live&&m.sales.actual>0?` ${pct1(m.cogsActual)} on income so far.`:""} One venue, one set of books.</div>`:`      <div class="sub">${m.live&&m.sales.actual>0?`${pct1(m.cogsActual)} on income so far. `:""}One venue, one set of books.</div>`}
     </div></div>`;
 }
 /* The books to date — no forecast. Same four positions as the countdown so the eye lands in
@@ -1254,8 +1529,8 @@ function booksBar(m){
       <div class="v">${money0(spent)}</div>
       <div class="sub">${m.cap.n} invoice(s)${m.committed?` · ${money0(m.committed)} awaiting invoice`:""}${m.live?" · to date":""}</div>
     </div>
-    <div class="tile ${m.sales.actual>0?(under?"good":"over"):""}">
-      <div class="k">Tally vs ${TARGET_COGS_PCT}% — ${esc(ENTITY)}</div>
+    <div class="tile ${m.sales.actual>0?(under?"good":"over"):""} ${WK_BASELINE&&m.sales.actual>0?"tap":""}"${whyTap(!!WK_BASELINE&&m.sales.actual>0)}>
+      <div class="k">Tally vs ${TARGET_COGS_PCT}% — ${esc(ENTITY)}${WK_BASELINE&&m.sales.actual>0?`<span class="whyhint">why ›</span>`:""}</div>
       <div class="v">${m.sales.actual>0?(under?"+":"−")+money0(Math.abs(m.tally)):"—"}</div>
       <div class="sub">${m.sales.actual>0?`${money0(m.allowed)} allowed at ${TARGET_COGS_PCT}% of income, ${money0(spent)} spent — <b>${under?"under":"over"}</b>${m.live?" so far":""}`:"needs income"}</div>
     </div>
@@ -1273,6 +1548,7 @@ function booksBar(m){
 
 /* ================= ROUTER ================= */
 function route(){
+  paintBV();                // Hunter's colour follows the live week, so it is checked on every view
   const h=decodeURIComponent(location.hash.slice(1));
   renderFilters();          // the bar belongs to the route, so it is decided here, once
   if(h==="order"){ SUPPLIER=""; return renderOrderHome(); }
@@ -1308,6 +1584,13 @@ function orderTabs(cur){
 }
 function renderOrderHome(){
   const m=weekModel(), all=supplierList();
+  /* Budget per supplier for this tag: its share of the whole ledger's spend × 30% of income, so the
+     two tags' budgets add to the ledger's (see budgetShares). */
+  const bPot=(m.sales.forecast||0)*TARGET_COGS_PCT/100, bShare=budgetShares(m.wk.start,r=>r.supplier,TAG.name);
+  const dayFrac=m.live?Math.min(1,(Math.round((mid(new Date())-m.wk.start)/864e5)+1)/7):1;
+  all.forEach(s=>{ s.budgetWk=(bShare[s.name]||0)*bPot;
+    s.orderIn=BV&&m.live&&weekOrderIn(s.name,m.wk);
+    s.budgetToDate=s.budgetWk*(!m.live||s.orderIn?1:s.usualFrac!=null?s.usualFrac:dayFrac); });
   const shown=all.filter(s=>s.orderable);
   const portalCount=0;
   document.getElementById("app").innerHTML=`
@@ -1318,12 +1601,12 @@ function renderOrderHome(){
       <table><thead><tr>
         <th style="width:30px"></th>
         <th>Supplier</th><th class="num">Spend so far</th>
-        <th class="num hide-sm" title="Average per week over the ${AVG_WEEKS} full weeks before this one">Usual/wk</th>
+${BV?`        <th class="num hide-sm" title="Share of spend over the last ${BUDGET_WEEKS} weeks × ${TARGET_COGS_PCT}% of this week's income">Budget/wk</th>`:`        <th class="num hide-sm" title="Average per week over the ${AVG_WEEKS} full weeks before this one">Usual/wk</th>`}
         <th class="num hide-sm">Last delivery</th><th class="num">Draft</th>
       </tr></thead><tbody>
       ${shown.map(s=>{
         const d=DRAFTS[draftId(s.name,TAG.name)], n=d?Object.keys(d.qty||{}).length:0;
-        const v=s.vsUsual;
+        const v=BV?(s.budgetToDate>0?1:null):s.vsUsual;
         const openHere=HOME_INV===s.name;
         /* The name opens the order builder; the chevron drops the invoices in place. Two
            different jobs on one row, so they get two different targets rather than one
@@ -1333,8 +1616,11 @@ function renderOrderHome(){
               title="Show invoices">${openHere?"▾":"▸"}</td>
           <td class="click" onclick="go('s::${encodeURIComponent(s.name)}')"><b>${esc(s.name)}</b>${s.rep?"":' <span class="pill">no rep email</span>'}</td>
           <td class="num">${s.week?money(s.week):'<span style="color:var(--dim)">—</span>'}
-            ${v!=null?`<br><span class="${s.week>=s.usualToDate?"up":"down"}" style="font-size:11px">${s.week>=s.usualToDate?"+":"−"}${money0(Math.abs(s.week-s.usualToDate))}</span><span style="font-size:11px;color:var(--dim)"> vs ${money0(s.usualToDate)} by ${esc(DAYSHORT)}</span>`:""}</td>
-          <td class="num hide-sm">${s.usualWk?money(s.usualWk):'<span style="color:var(--dim)">—</span>'}</td>
+${BV?`            ${(()=>{ const p=paceOf(s.week,s.budgetWk,s.budgetToDate,m.live&&!s.orderIn);
+              return p.kind==="blank"?"":`<br>${pacePill(p)||`<span style="font-size:11px;color:var(--dim)">${money0(s.budgetToDate)} normal by ${esc(DAYSHORT)}</span>`}`; })()}</td>
+          <td class="num hide-sm" title="usual ${money0(s.usualWk)}/wk">${s.budgetWk?money0(s.budgetWk):'<span style="color:var(--dim)">—</span>'}
+            ${(()=>{ const lv=m.live&&!s.orderIn, p=paceOf(s.week,s.budgetWk,s.budgetToDate,lv); return paceBar(s.week,s.budgetWk,s.budgetToDate,lv,p.kind); })()}</td>`:`            ${v!=null?`<br><span class="${s.week>=s.usualToDate?"up":"down"}" style="font-size:11px">${s.week>=s.usualToDate?"+":"−"}${money0(Math.abs(s.week-s.usualToDate))}</span><span style="font-size:11px;color:var(--dim)"> vs ${money0(s.usualToDate)} by ${esc(DAYSHORT)}</span>`:""}</td>
+          <td class="num hide-sm">${s.usualWk?money(s.usualWk):'<span style="color:var(--dim)">—</span>'}</td>`}
           <td class="num hide-sm">${fmtD(s.last)} <span style="color:var(--dim)">${s.daysSince}d</span></td>
           <td class="num">${n?`<b>${n} item${n>1?"s":""}</b>`:'<span style="color:var(--dim)">—</span>'}</td>
         </tr>`
@@ -1345,10 +1631,12 @@ function renderOrderHome(){
       <div class="note" id="homenote">This list, the catalogue, drafts and favourites are
         <b>${esc(TAG.name)}</b>.
         <b>Spend so far</b> is this store's invoices for that supplier this week to date. Underneath is how that
-        compares with the same day over the last 6 weeks — like for like, because measuring a Tuesday against a
+${BV?`        compares with what is normal by today — allowing for when it usually delivers, so a Monday supplier is mostly due by
+        Tuesday. A red pill means it is more than ${PACE_PCT*100}% and ${money0(PACE_MIN)} ahead of that. <b>Budget/wk</b> is its share of spend over the last ${BUDGET_WEEKS} weeks × ${TARGET_COGS_PCT}% of this week's
+        income, so it moves with income, not habit. Hover it for the usual. Cost of goods only.</div>`:`        compares with the same day over the last 6 weeks — like for like, because measuring a Tuesday against a
         whole week would show almost every supplier as down until Friday. <b>Usual/wk</b> is the average over the
         ${AVG_WEEKS} full weeks before this one — a whole-week figure, so it is what Sunday's number should land near,
-        not Tuesday's. Cost of goods only.</div>
+        not Tuesday's. Cost of goods only.</div>`}
     </div>
     ${productSearchCard()}`;
   wireGlobalSearch();
@@ -1373,10 +1661,16 @@ function togglePortal(){ HIDE_PORTAL=!HIDE_PORTAL; route(); }
 let SUPP_SORT={key:"spend",dir:-1};
 function sortSuppliers(k){ if(SUPP_SORT.key===k) SUPP_SORT.dir*=-1; else SUPP_SORT={key:k,dir:k==="name"?1:-1}; route(); }
 function avgNoteFor(d,range){
-  return d.short
-    ?`<b>Usual/wk</b> is the average over the ${AVG_WEEKS} full weeks before ${fmtD(range.start)}, not this range —
+  if(d.short&&!BV) return `<b>Usual/wk</b> is the average over the ${AVG_WEEKS} full weeks before ${fmtD(range.start)}, not this range —
        a week divided by itself is just the week. ▲▼ marks spend more than 10% off usual <i>so far</i> — against the same
-       days of those weeks, so a Monday delivery is measured against earlier Mondays.`
+       days of those weeks, so a Monday delivery is measured against earlier Mondays.`;
+  return d.short
+    ?`<b>Budget/wk</b> is the supplier's share of spend over the ${BUDGET_WEEKS} weeks before ${fmtD(range.start)} × ${TARGET_COGS_PCT}%
+       of ${rangeScale(range).live?"forecast ":""}income for the week (${money0(d.pot)} in all) — it follows income, not habit, so creep
+       can't become the benchmark. The bar is spent against budget${rangeScale(range).live?`; the tick is where spend would normally be by
+       ${esc(DAYSHORT)}, allowing for when each supplier usually delivers. A red pill means a supplier is more than ${PACE_PCT*100}% and
+       ${money0(PACE_MIN)} ahead of that. Nothing shows green while the week is running — under so far is usually just timing`
+       :`. ✓ came in under budget; red is the amount over`}. Hover a figure for the usual.`
     :`<b>Avg/wk</b> is spend ÷ ${wksLabel(d.weeks)}.`;
 }
 const wksLabel=w=>{const n=Math.round(w*10)/10;return n+(n===1?" week":" weeks");};
@@ -1387,7 +1681,7 @@ function renderHome(){
   const fn=K[SUPP_SORT.key]||K.spend;
   const sup=d.sup.slice().sort((a,b)=>{const x=fn(a),y=fn(b);return (x<y?-1:x>y?1:0)*SUPP_SORT.dir||a.name.localeCompare(b.name);});
   const head=(k,l,cls)=>`<th class="s ${cls||""} ${SUPP_SORT.key===k?"act":""}" onclick="sortSuppliers('${k}')">${l}${SUPP_SORT.key===k?(SUPP_SORT.dir<0?" ▼":" ▲"):""}</th>`;
-  const avgHead=d.short?"Usual/wk":"Avg/wk";
+  const avgHead=d.short?(BV?"Budget/wk":"Usual/wk"):"Avg/wk", liveR=rangeScale(range).live;
   document.getElementById("app").innerHTML=`${warnBar()}${summaryBar(m)}
     ${productSearchCard({chips:false})}
     <div class="card"><div class="label">Suppliers by spend — ${esc(range.label)}</div>
@@ -1397,7 +1691,7 @@ function renderHome(){
         <td><b>${esc(x.name)}</b>${x.group&&x.group!=="Ungrouped"?` <span class="pill">${esc(x.group)}</span>`:""}${sset(x.name).portal_only?' <span class="pill">portal</span>':""}</td>
         <td class="num hide-sm">${x.n}</td>
         <td class="num"><b>${money(x.spend)}</b></td>
-        <td class="num">${x.avgWk?money(x.avgWk):'<span style="color:var(--dim)">—</span>'}${trendMark(x)}</td>
+${BV?`        <td class="num"${d.short?` title="${x.budget?`${x.orderIn?"week's order is in — whole week":"normal by today"} ${money0(x.budgetToDate)} · usual ${money0(x.usualWk)}/wk`:"no spend with them in the last "+BUDGET_WEEKS+" weeks, so no budget"}"`:""}>${d.short?budgetCell(x,liveR):(x.avgWk?money(x.avgWk):'<span style="color:var(--dim)">—</span>')}</td>`:`        <td class="num">${x.avgWk?money(x.avgWk):'<span style="color:var(--dim)">—</span>'}${trendMark(x)}</td>`}
         <td class="num hide-sm">${fmtD(x.last)}</td></tr>`).join("")}</tbody>
       ${sup.length?`<tfoot><tr><td><b>${sup.length} supplier${sup.length===1?"":"s"}</b></td><td class="num hide-sm">${nInv}</td>
         <td class="num"><b>${money(total)}</b></td><td class="num"></td><td class="hide-sm"></td></tr></tfoot>`:""}
@@ -1411,10 +1705,10 @@ function renderHome(){
       <table><thead><tr><th>Group</th><th class="num">Spend</th><th class="num hide-sm">${avgHead}</th><th class="num">%</th></tr></thead>
       <tbody>${d.grp.map(g=>`<tr class="click" onclick="go('grp::${encodeURIComponent(g.name)}')">
         <td><b>${esc(g.name)}</b></td><td class="num">${money(g.spend)}</td>
-        <td class="num hide-sm">${g.avgWk?money(g.avgWk):'<span style="color:var(--dim)">—</span>'}${trendMark(g)}</td>
+${BV?`        <td class="num hide-sm">${d.short?budgetCell(g,liveR):(g.avgWk?money(g.avgWk):'<span style="color:var(--dim)">—</span>')}</td>`:`        <td class="num hide-sm">${g.avgWk?money(g.avgWk):'<span style="color:var(--dim)">—</span>'}${trendMark(g)}</td>`}
         <td class="num">${total?pct1(g.spend/total*100):""}</td></tr>`).join("")}</tbody></table>
       <div class="note">Cost of goods only — ${money(total)} over ${wksLabel(d.weeks)}. Tap a group for its suppliers.</div>
-    </div>`:""}`;
+    </div>`:""}${weekCheckCard(m)}`;
   wireGlobalSearch();
 }
 
@@ -1612,8 +1906,9 @@ function renderBuilder(){
             <div class="tot"><span>GST est. (${Math.round(t.rate*1000)/10}%)</span><span class="num">${money(t.gst)}</span></div>
             <div class="tot big"><span>Total</span><span>${money(t.total)}</span></div>
           </div>
-          ${t.total>m.remaining?`<div class="note" style="color:var(--red)"><b>Takes the week ${money0(t.total-m.remaining)} past the ${TARGET_COGS_PCT}% target.</b></div>`
-            :`<div class="note">Leaves ${money0(m.remaining-t.total)} before the ${TARGET_COGS_PCT}% target.</div>`}
+${BV?`          ${m.remaining<0?`<div class="note" style="color:var(--red)"><b>The week is projected ${money0(-m.remaining)} past the ${TARGET_COGS_PCT}% target</b> with this order and the usual orders counted.</div>`
+            :`<div class="note">Leaves ${money0(m.remaining)} headroom with this order and the usual orders counted.</div>`}`:`          ${t.total>m.remaining?`<div class="note" style="color:var(--red)"><b>Takes the week ${money0(t.total-m.remaining)} past the ${TARGET_COGS_PCT}% target.</b></div>`
+            :`<div class="note">Leaves ${money0(m.remaining-t.total)} before the ${TARGET_COGS_PCT}% target.</div>`}`}
           <div style="display:grid;gap:8px;margin-top:12px">
             <div style="font-size:12px;color:var(--dim)">Sales rep: <input type="email" id="repmail" value="${esc(email)}" placeholder="rep@supplier.com.au" style="width:100%;margin-top:4px;font-size:13px;padding:7px 9px"></div>
             <label class="sw"><input type="checkbox" id="cckitchen"> CC ${esc(cfg.cc||ACCOUNTS_EMAIL)}</label>
@@ -1770,9 +2065,12 @@ function fillUsual(){
   const usual=usualOrderValue(SUPPLIER,TAG.name);
   /* No delivery history to learn from: fall back to whatever the week has left, and if the
      week has nothing left, fill nothing rather than everything. */
-  let cap = usual>0 ? usual : Math.max(0,m.remaining);
-  let reason = usual>0 ? "your usual "+money0(usual)+" order from them" : "the week's remaining budget";
-  if(m.remaining>0&&m.remaining<cap){ cap=m.remaining; reason="the week's remaining "+money0(m.remaining); }
+  /* The week ceiling is the headroom plus this supplier's usual not yet ordered — that usual is
+     already counted in the projection, so filling it costs no headroom (4 Nov 2026). */
+  const row=m.proj&&m.proj.bySup[norm(SUPPLIER)], room=m.remaining+(row?row.expected:0);
+  let cap = usual>0 ? usual : Math.max(0,room);
+  let reason = usual>0 ? "your usual "+money0(usual)+" order from them" : (BV?"the week's room":"the week's remaining budget");
+  if(room>0&&room<cap){ cap=room; reason=(BV?"the week's room ":"the week's remaining ")+money0(room); }
   const plan=fillUsualPlan(cat,cap,gstRate(SUPPLIER));
   plan.picked.forEach(p=>setQty(SUPPLIER,p.key,p.fillQty));
   route();
@@ -1867,11 +2165,28 @@ function spendRows(range){
   const U=usualPlan(range), tdS={}, tdG={};
   if(short) INV.forEach(r=>{ if(!r.date||!supActive(r.supplier)||!U.inWin(r.date,AVG_WEEKS)) return;
     tdS[r.supplier]=(tdS[r.supplier]||0)+r.total; const g=rowGroup(r); tdG[g]=(tdG[g]||0)+r.total; });
-  const fin=(u,td)=>o=>{ o.perWk=o.spend/weeks; o.avgWk=short?(u[o.name]||0):o.perWk;
+  /* Budget (see budgetShares). The arrow is spend so far against the budget so far, and "so far"
+     keeps the like-for-like rule: the share of a usual range this supplier has normally landed by now
+     (a Monday-heavy supplier is mostly due by Tuesday). With no usual to read that from, days gone. */
+  const days=U.sc.days, pot=short&&BV?budgetPot(range):0;
+  const bS=short&&BV?budgetShares(range.start,r=>r.supplier):{}, bG=short&&BV?budgetShares(range.start,rowGroup):{};
+  const fin=(u,td,b)=>o=>{ o.perWk=o.spend/weeks;
+    if(!BV){ o.avgWk=short?(u[o.name]||0):o.perWk;
+      o.usualToDate=short?(td[o.name]||0)*U.factor(AVG_WEEKS):null;
+      o.trend=short&&o.usualToDate>0?(o.spend-o.usualToDate)/o.usualToDate:null; return o; }
     o.usualToDate=short?(td[o.name]||0)*U.factor(AVG_WEEKS):null;
-    o.trend=short&&o.usualToDate>0?(o.spend-o.usualToDate)/o.usualToDate:null; return o; };
-  return {sup:Object.values(bySup).map(fin(uS,tdS)).sort((a,b)=>b.spend-a.spend),
-          grp:Object.values(byGrp).map(fin(uG,tdG)).sort((a,b)=>b.spend-a.spend), weeks, short};
+    if(short){
+      const full=(u[o.name]||0)*days/7;
+      o.orderIn=U.sc.live&&weekOrderIn(o.name,range);
+      if(o.orderIn) o.usualToDate=full;
+      const frac=!U.sc.live||o.orderIn?1:full>0?Math.min(1,o.usualToDate/full):U.sc.frac;
+      o.budget=(b[o.name]||0)*pot; o.budgetWk=o.budget*7/days; o.budgetToDate=o.budget*frac; o.usualWk=u[o.name]||0;
+      o.avgWk=o.budgetWk;
+      o.trend=o.budgetToDate>0?(o.spend-o.budgetToDate)/o.budgetToDate:null;
+    } else { o.avgWk=o.perWk; o.trend=null; }
+    return o; };
+  return {sup:Object.values(bySup).map(fin(uS,tdS,bS)).sort((a,b)=>b.spend-a.spend),
+          grp:Object.values(byGrp).map(fin(uG,tdG,bG)).sort((a,b)=>b.spend-a.spend), weeks, short, pot};
 }
 /* Lives in the sticky #filters strip on every reading route, so the range is one control
    and every card under it agrees. */
@@ -1919,6 +2234,7 @@ function renderReports(){
   const m=rangeModel(), range=reportRange(), prods=rangeProducts(range);
   document.getElementById("app").innerHTML=`${warnBar()}${summaryBar(m)}
     <div class="grid2">${repBoughtCard(range,prods)}${repSoldCard(range)}</div>
+    ${repOverCard(range,prods)}
     ${repWasteCard(range)}
     ${repCreepCard(range,prods)}`;
 }
@@ -1939,8 +2255,10 @@ function setCreepDir(k){ REP_CREEP_DIR=k; route(); }
    weeks before the range, scaled to the range's length — and PRO-RATED while the range is
    still running, because a Tuesday measured against a whole usual week reads ▼ on everything.
    Same window the supplier table's Usual/wk uses, so the two agree. */
+let SCALE_FULL=false;   // set only while explaining a supplier whose week's order is in (see weekOrderIn)
 function rangeScale(range){
   const days=Math.round((+mid(range.end)-+mid(range.start))/864e5)+1, t=mid(new Date());
+  if(SCALE_FULL) return {days,weeks:days/7,elapsed:days,live:false,frac:1};
   const elapsed=+t<+mid(range.start)?0:+t>+mid(range.end)?days:Math.round((+t-+mid(range.start))/864e5)+1;
   return {days,weeks:days/7,elapsed,live:elapsed<days,frac:days?elapsed/days:1};
 }
@@ -2231,6 +2549,370 @@ function repCreepCard(range,prods){
       percent — a 3% rise on milk outranks a 30% rise on saffron. Tap a row for the full price history.</div></div>`;
 }
 
+/* ================= REPORTS: TOP 10 OVER BASELINE (v46, Adrian 6 Dec 2026) =================
+   "This is handy for telling where the outliers live. Perhaps a list that has the top ten items (in order of
+   drift)". The product page says whether ONE item is running over its baseline; this is the list of which
+   items to open. It lives with the other top tens and follows the same date chips.
+
+   For the range: bought, against what the range's income supports at the product's baseline rate (see
+   WEEKLY BUYING AGAINST INCOME). Over, in the product's unit and in dollars at what was paid for it in the
+   range. Ranked by DOLLARS — a garnish at +200% must not outrank bacon at +30%.
+
+   Income for a range still running is what the days gone took, plus today and the rest of THIS week at
+   their weekday's usual — the product page's rule, because a week's buying is mostly done before its
+   income is. Nothing past this week is counted: nothing has been bought for it yet. With Week on the chips
+   the figures are the product page's "this week so far" exactly.
+
+   Red is the product page's test scaled to the length of the range: more than WK_HOT over AND more than
+   twice the item's normal swing over that many weeks — and, for a lumpy line (mode "before"), more than it
+   was ever bought in a stretch that long up to the end of the baseline period, so one case of wine is not
+   an outlier but two in a month is. Everything else is over by an amount delivery timing explains, which is
+   why the headline counts only the red ones (the sum of every "over" is positive even in a week bought
+   perfectly) and why red sorts first: on the live data a week had 198 products "over" and the top ten by
+   dollars alone was half wine cases.
+
+   Left out: products with no baseline (mode "rolling" or none — new since the baseline period, or not bought
+   in it at all), whose benchmark still moves or rests on a purchase or two. The note says how many. */
+let WK_BL={sig:"",m:{}};
+function baselineFor(key){
+  const sig=LINES.length+"|"+SALES.length+"|"+fmtISO(new Date());
+  if(WK_BL.sig!==sig) WK_BL={sig,m:{}};
+  if(!(key in WK_BL.m)){ const W=weeklyUsage(key);
+    WK_BL.m[key]=W&&W.rate!=null&&W.base?{rate:W.rate,sd:W.sd,mode:W.base.mode,hist:W.hist.map(o=>({s:+o.start,e:+o.end,q:o.qty}))}:null; }
+  return WK_BL.m[key];
+}
+/* The most ever bought in any n consecutive weeks of a product's history, leaving out weeks the range itself covers. */
+function maxRun(hist,n,range){
+  const q=hist.map(h=>h.s<=+range.end&&h.e>=+mid(range.start)?0:h.q);
+  let best=0, run=0;
+  for(let i=0;i<q.length;i++){ run+=q[i]; if(i>=n) run-=q[i-n]; if(run>best) best=run; }
+  return best;
+}
+function rangeIncome(range,now){
+  const today=now||new Date(), t=mid(today), map=dailySales(SALES), s=mid(range.start), e=mid(range.end);
+  const out={income:0,days:0,past:0,missing:0,live:false,upto:e};
+  if(+s>+t) return out;
+  if(+e>=+t){ out.live=true; const wkEnd=addD(weekStart(t),6); if(+e>+wkEnd) out.upto=wkEnd; }
+  for(let d=s; +d<=+out.upto; d=addD(d,1)){ out.days++; if(+d<+t){ out.past++; if(map[fmtISO(d)]===undefined) out.missing++; } }
+  out.income=out.live ? forecastPeriod(map,{start:s,end:endOfDay(out.upto)},today,dowProfile(map,weekStart(t),DOW_WEEKS)).forecast
+                      : forecastPeriod(map,{start:s,end:endOfDay(e)},today,[]).actual;
+  return out;
+}
+function overBaseline(range,prods,now){
+  const I=rangeIncome(range,now), nW=Math.max(1,I.days/7), nRun=Math.max(1,Math.round(I.days/7)), rows=[]; let noBase=0;
+  prods.forEach(p=>{
+    const b=baselineFor(p.key);
+    if(!b||b.mode==="rolling"){ noBase++; return; }
+    const expect=I.income*b.rate, over=p.qty-expect, price=p.qty?p.spend/p.qty:p.price;
+    if(!(over>=0.05)) return;   // under 0.05 of a unit reads "in line" on the product page too
+    rows.push({p,mode:b.mode,expect,over,price,dollars:over*price,pct:expect>0?over/expect:null,
+      hot:over>Math.max(WK_HOT*expect,2*b.sd*Math.sqrt(nW))&&(b.mode!=="before"||p.qty>maxRun(b.hist,nRun,range))});
+  });
+  rows.sort((a,b)=>(b.hot-a.hot)||b.dollars-a.dollars);
+  return {I,rows,noBase,hot:rows.filter(r=>r.hot)};
+}
+/* Sorting (v48, Adrian 6 Dec: "sortable by clicking column headings would be helpful" — he was looking at
+   pecans in red at $76 above chicken, not red, at $346). The default stays red first then dollars; a heading
+   sorts EVERY product that is over by that column and the table shows the first ten of that order, so
+   "$ over" is the money view regardless of red. "red first" puts it back; "all" lists the lot. */
+let OVER_SORT=null, OVER_ALL=false;
+function sortOver(k){ if(OVER_SORT&&OVER_SORT.key===k) OVER_SORT.dir*=-1; else OVER_SORT={key:k,dir:k==="name"||k==="sup"?1:-1}; route(); }
+function resetOverSort(){ OVER_SORT=null; route(); }
+function toggleOverAll(){ OVER_ALL=!OVER_ALL; route(); }
+function repOverCard(range,prods){
+  if(!WK_BASELINE) return "";
+  const O=overBaseline(range,prods), I=O.I;
+  const head=`<div class="label">Top 10 over baseline — in range
+    ${O.rows.length?`<span style="float:right;display:flex;gap:5px">
+      <span class="chip sm ${OVER_SORT?"":"on"}" onclick="resetOverSort()" title="Red first, then biggest dollars">red first</span>
+      ${O.rows.length>10?`<span class="chip sm ${OVER_ALL?"on":""}" onclick="toggleOverAll()">${OVER_ALL?"top 10":"all "+O.rows.length}</span>`:""}</span>`:""}</div>`;
+  if(!(I.income>0)||(I.past>0&&I.missing/I.past>2/7))
+    return `<div class="card">${head}<div class="note">${I.income>0?`${I.missing} of the ${I.past} days gone in ${esc(range.label)} have no income recorded, so there is nothing sound to measure buying against.`
+      :`No income recorded for ${esc(range.label)}, so there is nothing to measure buying against.`}</div></div>`;
+  const K={name:r=>r.p.desc.toLowerCase(),sup:r=>r.p.supplier.toLowerCase(),qty:r=>r.p.qty,expect:r=>r.expect,over:r=>r.over,dollars:r=>r.dollars,price:r=>r.p.price};
+  const list=O.rows.slice();
+  if(OVER_SORT&&K[OVER_SORT.key]){ const fn=K[OVER_SORT.key];
+    list.sort((a,b)=>{const x=fn(a),y=fn(b);return (x<y?-1:x>y?1:0)*OVER_SORT.dir||b.dollars-a.dollars;}); }
+  const th=(k,l,cls)=>`<th class="s ${cls||""} ${OVER_SORT&&OVER_SORT.key===k?"act":""}" onclick="sortOver('${k}')">${l}${OVER_SORT&&OVER_SORT.key===k?(OVER_SORT.dir<0?" ▼":" ▲"):""}</th>`;
+  const top=OVER_ALL?list:list.slice(0,10), hotTot=O.hot.reduce((s,r)=>s+r.dollars,0);
+  const overlap=fmtISO(range.start)<=WK_BASELINE.to&&fmtISO(range.end)>=WK_BASELINE.from;   // ISO dates compare as text
+  const units=r=>qn(r.over)+(r.p.unit?` <span style="color:var(--dim);font-size:11px">${esc(r.p.unit)}</span>`:"");
+  return `<div class="card">${head}
+    ${top.length?`<div style="font-size:13px;margin-bottom:8px">${O.hot.length
+        ?`<b class="up">${O.hot.length}</b> product${O.hot.length===1?" is":"s are"} over by more than ${O.hot.length===1?"its":"their"} normal swing, worth <b class="up">${money0(hotTot)}</b> in ${esc(range.label)}.`
+        :`Nothing is over by more than its normal swing in ${esc(range.label)}.`}
+        ${O.rows.length>O.hot.length?`<span style="color:var(--dim)">${O.rows.length} over in all — the rest is within what delivery timing explains.</span>`:""}</div>
+      <table><thead><tr>${th("name","Product")}${th("sup","Supplier","hide-sm")}${th("qty","Bought","num")}
+        ${th("expect","Supported","num hide-sm")}${th("over","Over","num")}${th("dollars","$ over","num")}${th("price","Price","num hide-sm")}</tr></thead>
+      <tbody>${top.map(r=>`<tr class="click" onclick="go('rprod::${encodeURIComponent(r.p.key)}')">
+        <td><b>${esc(r.p.desc)}</b></td>
+        <td class="hide-sm" style="color:var(--dim)">${esc(r.p.supplier)}</td>
+        <td class="num">${qtyFmt(r.p.qty,r.p.unit)}</td>
+        <td class="num hide-sm" style="color:var(--dim)">${qn(r.expect)}</td>
+        <td class="num">+${units(r)}${r.pct!=null?`<span class="hide-sm" style="color:var(--dim)"> (${pctS(r.pct)})</span>`:""}</td>
+        <td class="num ${r.hot?"up":""}" ${r.hot?`title="More than ${Math.round(WK_HOT*100)}% over and beyond its normal swing"`:""}><b>${money0(r.dollars)}</b></td>
+        <td class="num hide-sm">${money(r.p.price)} ${creepChip(r.p)}</td></tr>`).join("")}</tbody></table>`
+      :`<div class="note">Nothing bought in ${esc(range.label)} is over its baseline.</div>`}
+    <div class="note">Over = bought in the range, less what the range's income (${money0(I.income)}${I.live?", this week at its forecast":""}) supports at
+      each product's baseline rate (${esc(WK_BASELINE.label)}). Red first, then by dollars, at the price paid in the range — tap a
+      column heading to sort by it instead. Red is about the product's own pattern, not the dollars: it is
+      more than ${Math.round(WK_HOT*100)}% over and beyond that product's own normal swing — for something bought by the case now and then,
+      more than it has ever been bought in a stretch this long. A short range is mostly delivery timing, so Month says
+      more than Week. The arrow on Price is a price change against before the range — that part is the supplier's doing, not
+      the order's.${O.noBase?` ${O.noBase} product${O.noBase===1?"":"s"} bought in the range ${O.noBase===1?"has":"have"} no baseline (new, or not bought in ${esc(WK_BASELINE.label)}) and ${O.noBase===1?"is":"are"} left out.`:""}${
+      overlap?` Part of this range is the baseline period itself, where products match their baseline by definition.`:""} Tap a row for its weeks.</div></div>`;
+}
+
+/* ================= WHY THE TILE SAYS WHAT IT SAYS (v49, Adrian 6 Dec 2026) =================
+   "Left to spend is in negative. What if we clicked on it and it used the baseline to show what potentially
+   caused the overspend (or underspend) including summed totals to drive the point home."
+
+   The tile is spend less budget. This takes that one number apart using the baseline, and every row is a sum
+   so the rows ADD UP to the tile — nothing is left as "other, unexplained":
+
+     bought more      for each product with a baseline: (bought − supported) × the price paid this time, where
+     bought less      supported = this period's income × the product's baseline rate (WEEKLY BUYING AGAINST
+     not ordered      INCOME). Overs and unders are kept apart because their net hides both; a product with a
+                      baseline that was not bought at all is its own row (v53), for its whole supported amount.
+     prices           supported × (price paid this time − price paid in the baseline period). Quantity is
+                      valued at today's price above, so a rise is counted here once and not as "buying more".
+     now and then     lines bought in only a week or two of the baseline period (cases, drums): what was spent on
+                      them, less what the baseline period spent on them, scaled to this income (v54).
+     no baseline      spend on products that are new or were not bought in the baseline period, less what the
+                      baseline period itself spent on lines like that, scaled to this income.
+     not itemised     invoice totals less their product lines (GST, freight, fees, credits, supermarket runs),
+                      less the same thing from the baseline period scaled to this income.
+     commitments      orders awaiting an invoice, drafts, and (budget view) the usual orders still to come.
+     baseline vs 30%  the baseline period was not bought at exactly 30%. Buying to it to the unit still lands
+                      this far from the target, so it is shown rather than smeared over the products.
+     catch-up         only when the chip is on.
+
+   The identity, for the record: with e = income × rate, p = price now, b = baseline price, q = bought,
+   q·p = e·b + e·(p − b) + (q − e)·p for every baselined product; sum it, add the rest of the invoices and the
+   commitments, take off the budget, and the e·b terms are the baseline's own spend rate — which is the
+   "baseline vs 30%" row. whyGap returns `check`, the rows' sum less the gap; the tests hold it at zero.
+
+   Income is the tile's income: the whole-week forecast in a live week (so the Over list is the Reports
+   list's figures exactly), income to date for any other range. Open orders and drafts are not itemised
+   until their invoice lands, so their products read as under until then; the note says so. */
+let WHY_M=null, WHY_TAB=null, WHY_ALL=false;
+function whyGap(m,now){
+  const B=WK_BASELINE; if(!B||!m) return null;
+  const today=now||new Date(), range=m.period, s=+mid(range.start), e=+range.end;
+  const I=m.countdown?m.sales.forecast:m.sales.actual;
+  const spend=m.countdown?(m.proj?m.projected:m.used):m.cap.cogs+m.committed;
+  const budget=m.countdown?m.budget:m.allowed;
+  const G={I,spend,budget,gap:spend-budget,over:[],under:[],missing:[],lumpy:[],price:[],nobase:[],rows:null,check:0};
+  if(!(I>0)) return G;
+  /* The baseline weeks, by the same test weeklyUsage applies: a week with most of its sales days missing is
+     a hole in the feed, and is left out of both sides. */
+  const map=dailySales(SALES), bw=[];
+  let w0=weekStart(gvizDate(B.from)); if(fmtISO(w0)<B.from) w0=addD(w0,7);
+  for(let w=w0; fmtISO(addD(w,6))<=B.to; w=addD(w,7)){
+    let inc=0,days=0; for(let d=0;d<7;d++){ const v=map[fmtISO(addD(w,d))]; if(v!==undefined){ inc+=v; days++; } }
+    if(inc>0&&days>=5) bw.push({s:+w,e:+endOfDay(addD(w,6)),inc});
+  }
+  const IN=bw.reduce((a,o)=>a+o.inc,0), inBase=d=>bw.some(o=>d>=o.s&&d<=o.e);
+  const P={};
+  LINES.forEach(l=>{
+    if(!l.date||!(l.price>0)||!(l.qty>0)||FEE.test(l.desc)||!supActive(l.supplier)) return;
+    const d=+l.date, inR=d>=s&&d<=e, inB=inBase(d);
+    if(!inR&&!inB&&d>e) return;
+    const k=l.key||prodKey(l.supplier,l.code,l.desc,l.unit);
+    const p=P[k]||(P[k]={key:k,supplier:l.supplier,desc:l.desc,unit:l.unit,qty:0,spend:0,bq:0,bs:0,last:null,lastAt:-1});
+    if(inR){ p.qty+=l.qty; p.spend+=l.total; }
+    if(inB){ p.bq+=l.qty; p.bs+=l.total; }
+    if(d<=e&&d>=p.lastAt){ p.last=l; p.lastAt=d; p.desc=l.desc; p.unit=l.unit; }
+  });
+  const upto=m.countdown?e:Math.min(e,+endOfDay(today)), days=Math.max(1,Math.round((upto-s)/864e5));
+  const nW=Math.max(1,days/7), nRun=Math.max(1,Math.round(days/7));
+  /* Red is judged the way Reports judges it — against income including the rest of THIS week at its forecast —
+     so a month in progress does not paint a normal week's order red for arriving before its income. The
+     dollars still use the tile's income, because the tile is what is being explained. */
+  const Ihot=rangeIncome(range,today).income||I;
+  let A=0,U=0,MS=0,PX=0,rBase=0,noNow=0,noN=0,linesNow=0,linesN=0,lumpNow=0,lumpN=0;
+  Object.values(P).forEach(p=>{
+    if(!(p.qty>0)&&!(p.bq>0)) return;
+    linesNow+=p.spend; linesN+=p.bs;
+    const b=baselineFor(p.key);
+    if(!b||b.mode==="rolling"){ noN+=p.bs; if(p.qty>0){ noNow+=p.spend; G.nobase.push({p,dollars:p.spend}); } return; }
+    /* NOW-AND-THEN LINES ARE TAKEN TOGETHER (v54, Adrian 6 Dec 2026: "But November was very close to budget" —
+       the tile said 30.2% for the month and this breakdown said the baseline "works out to 32%"). It was not
+       November's figure. A line bought in fewer than WK_BASE_MIN of the baseline weeks is rated on its whole
+       history (mode "before"), and v49 priced every line's "supported" amount off its rate — so the baseline
+       row was November for the regular lines plus the LONG-RUN rate of every case, drum and tapering line, and
+       a line bought weekly until October and once in November counted at its old weekly rate. The same lines
+       then showed up one by one as "not ordered" in every week they were not due (241 of them).
+       Such lines are now one row: what was spent on them in the range against what the baseline period itself
+       spent on them, scaled to this income — the same treatment as products with no baseline. Every share is
+       then November's own, so "November itself against 30%" IS November: invoices ÷ income over the baseline
+       weeks. The product page and Reports still rate these lines on their history, where a rate is needed. */
+    if(b.mode!=="period"){
+      lumpN+=p.bs;
+      if(p.qty>0){ lumpNow+=p.spend; const ex=I*b.rate, pN=p.spend/p.qty, hot=p.qty-Ihot*b.rate>Math.max(WK_HOT*Ihot*b.rate,2*b.sd*Math.sqrt(nW))&&p.qty>maxRun(b.hist,nRun,range);
+        G.lumpy.push({p,mode:b.mode,expect:ex,over:p.qty-ex,price:pN,dollars:p.spend,hot,hotDollars:(p.qty-ex)*pN}); }
+      return;
+    }
+    const last=p.last&&p.last.qty>0?p.last.total/p.last.qty:null;
+    const then=p.bq>0?p.bs/p.bq:last, pNow=p.qty>0?p.spend/p.qty:(last!=null?last:then);
+    if(then==null||pNow==null) return;      // a baseline with nothing bought in it cannot happen; belt and braces
+    const expect=I*b.rate, over=p.qty-expect, dollars=over*pNow, fx=expect*(pNow-then);
+    rBase+=b.rate*then; PX+=fx;
+    const r={p,mode:b.mode,expect,over,price:pNow,then,dollars,pct:expect>0?over/expect:null,
+      hot:p.qty-Ihot*b.rate>Math.max(WK_HOT*Ihot*b.rate,2*b.sd*Math.sqrt(nW))&&(b.mode!=="before"||p.qty>maxRun(b.hist,nRun,range))};
+    if(dollars>=0){ A+=dollars; if(dollars>=0.5) G.over.push(r); }
+    else if(p.qty>0){ U+=dollars; if(dollars<=-0.5) G.under.push(r); }       // bought, but under its rate
+    else { MS+=dollars; if(dollars<=-0.5) G.missing.push(r); }                // has a baseline, nothing bought in the range
+    if(Math.abs(fx)>=0.5) G.price.push({p,then,now:pNow,expect,dollars:fx,pct:then>0?(pNow-then)/then:null});
+  });
+  let invN=0; INV.forEach(r=>{ if(r.date&&supActive(r.supplier)&&inBase(+r.date)) invN+=r.total; });
+  const nonNow=m.cap.cogs-linesNow, nonN=invN-linesN, rNB=IN>0?noN/IN:0, rNL=IN>0?nonN/IN:0, rL=IN>0?lumpN/IN:0, cB=rBase+rL+rNB+rNL;
+  G.over.sort((a,b)=>b.dollars-a.dollars); G.under.sort((a,b)=>a.dollars-b.dollars); G.missing.sort((a,b)=>a.dollars-b.dollars);
+  G.price.sort((a,b)=>Math.abs(b.dollars)-Math.abs(a.dollars)); G.nobase.sort((a,b)=>b.dollars-a.dollars); G.lumpy.sort((a,b)=>b.dollars-a.dollars);
+  G.rows={over:A,under:U,missing:MS,lumpy:lumpNow-I*rL,price:PX,nobase:noNow-I*rNB,other:nonNow-I*rNL,committed:m.committed,
+          drafted:m.countdown?m.drafted:0,expected:m.countdown&&m.proj?m.expected:0,
+          base:(cB-TARGET_COGS_PCT/100)*I,catchup:m.countdown&&m.catchup?-m.catchup.tally:0};
+  G.check=Object.values(G.rows).reduce((a,v)=>a+v,0)-G.gap;
+  Object.assign(G,{noNow,noAllowed:I*rNB,nonNow,nonAllowed:I*rNL,lumpNow,lumpAllowed:I*rL,basePct:cB*100,baseSpend:cB*I,baseWeeks:bw.length,
+    novPct:IN>0?invN/IN*100:null,           // what the baseline weeks actually ran at; basePct must equal it
+    hot:G.over.filter(r=>r.hot).concat(G.lumpy.filter(r=>r.hot)),
+    overlap:fmtISO(range.start)<=B.to&&fmtISO(range.end)>=B.from});
+  return G;
+}
+/* The tile's own attributes: only tappable where there is something to explain. */
+function whyTap(on){ return on?` role="button" tabindex="0" onclick="showWhy(null)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showWhy(null)}" title="Tap for what is behind this number"`:""; }
+function whyAll(){ WHY_ALL=!WHY_ALL; showWhy(); }
+/* tab: null opens fresh (from the tile), a name switches the list, undefined redraws as it is. */
+function showWhy(tab){
+  const m=WHY_M, B=WK_BASELINE; if(!m||!B) return;
+  const old=document.querySelector("#obmodal .box"), keep=tab!==null&&old?old.scrollTop:0;
+  if(tab===null){ WHY_TAB=null; WHY_ALL=false; } else if(tab!==undefined&&tab!==WHY_TAB){ WHY_TAB=tab; WHY_ALL=false; }
+  const G=whyGap(m), when=m.period.short||m.period.label||"this week";
+  const close=`<div style="margin-top:12px"><a class="btn outline" onclick="closeModal()">Close</a></div>`;
+  if(!G.rows){ modal(`<div class="label">What is behind the number — ${esc(when)}</div>
+    <div class="note">No income recorded for ${esc(when)}, so there is nothing to measure the buying against.</div>${close}`); return; }
+  const R=G.rows, isOver=G.gap>0.5, so=m.live?" so far":"", bl=esc(B.label);
+  const sg=v=>Math.abs(v)<0.5?"$0":(v<0?"−":"+")+money0(Math.abs(v)), cl=v=>Math.abs(v)<0.5?"":v>0?"pos":"neg";
+  const n=(c,one,many)=>c+" "+(c===1?one:many||one+"s");
+  const title=m.countdown
+    ?(m.proj?(isOver?`Why ${esc(when)} is projected ${money0(G.gap)} over`:`Why there is ${money0(-G.gap)} of headroom — ${esc(when)}`)
+            :(isOver?`Why we are ${money0(G.gap)} over — ${esc(when)}`:`Why there is ${money0(-G.gap)} left to spend — ${esc(when)}`))
+    :`Why the tally is ${money0(Math.abs(G.gap))} ${G.gap>0?"over":"under"} — ${esc(when)}`;
+  const hotTot=G.hot.reduce((a,r)=>a+(r.hotDollars!=null?r.hotDollars:r.dollars),0);
+  /* PUSHES AND PULLS (v53, Adrian 6 Dec 2026, looking at a week that was over with a row reading "Bought less
+     than income supports −$7,020": "doesn't make sense on an over budget week"). The arithmetic was right and
+     the layout was wrong: rows that add and rows that take away sat in one list under a headline about the
+     net, so the biggest figure on an over-budget screen was a saving. Now the rows are sorted into the side
+     the tile is on and the side that offsets it, each with its total, biggest first — on an over week, what
+     pushed it over, then what pulled it back. And "bought less" is two different things, so it is two rows:
+     bought but under its rate, and not ordered at all. Both are regular lines only since v54 — the lines
+     bought now and then have their own row — so a line in "not ordered" is one bought most weeks of the
+     baseline and not at all this time, which is worth a look. */
+  const whenIn=/week$/.test(when)?esc(when):"in "+esc(when);
+  let tabs=[["over","Over",R.over,G.over.length],["under","Under",R.under,G.under.length],["missing","Not ordered",R.missing,G.missing.length],
+            ["lumpy","Now and then",G.lumpNow,G.lumpy.length],["price","Prices",R.price,G.price.length],["nobase","No baseline",G.noNow,G.nobase.length]].filter(t=>t[3]);
+  let cur=WHY_TAB&&tabs.some(t=>t[0]===WHY_TAB)?WHY_TAB:null;
+  if(!cur&&tabs.length){ const want=isOver?["over"]:["under","missing"]; cur=(tabs.find(t=>want.indexOf(t[0])>=0)||tabs[0])[0]; }
+  const defs=[
+    {k:"regular",tab:[["over",G.over.length],["under",G.under.length],["missing",G.missing.length]].filter(t=>t[1]).sort((a,b)=>(isOver?a[0]!=="over":a[0]==="over")-(isOver?b[0]!=="over":b[0]==="over"))[0]?.[0],
+     v:R.over+R.under+R.missing,short:"lines bought most weeks",label:`Lines bought most weeks, against ${bl}'s rate`,
+     eg:`net of ${sg(R.over)} over on ${n(G.over.length,"line")}${G.under.length?`, ${sg(R.under)} under on ${G.under.length}`:""}${G.missing.length?`, ${sg(R.missing)} on ${G.missing.length} not ordered ${whenIn}${so}`:""}${G.over.filter(r=>r.hot).length?` · ${G.over.filter(r=>r.hot).length} beyond ${G.over.filter(r=>r.hot).length===1?"its":"their"} normal swing`:""}`},
+    {k:"lumpy",v:R.lumpy,short:"lines bought only now and then",label:"Lines bought only now and then",eg:`${money0(G.lumpNow)} on ${n(G.lumpy.length,"line")} bought in only a week or two of ${bl} (cases, drums) · ${bl}'s share for lines like these allows ${money0(G.lumpAllowed)}`},
+    {k:"price",v:R.price,short:`prices against ${bl}`,label:`Prices against ${bl}`,eg:`the supported quantities at the prices paid this time, less the same at ${bl}'s prices`},
+    {k:"nobase",v:R.nobase,short:"products with no baseline",label:"Products with no baseline",eg:`${money0(G.noNow)} on ${n(G.nobase.length,"product")} new since ${bl} or not bought in it · ${bl}'s share for lines like these allows ${money0(G.noAllowed)}`},
+    {k:"other",v:R.other,short:"GST, freight, fees and anything not itemised",label:"GST, freight, fees and anything not itemised",eg:`${money0(G.nonNow)} — invoice totals less their product lines · ${bl}'s share allows ${money0(G.nonAllowed)}`},
+    {k:"committed",v:R.committed,short:"orders awaiting their invoice",label:"Orders awaiting their invoice",eg:"placed but not invoiced, so not itemised yet"},
+    {k:"drafted",v:R.drafted,short:"drafts",label:"Drafts",eg:"orders being built in this browser"},
+    {k:"expected",v:R.expected,short:"usual orders still to come",label:"Usual orders still to come",eg:"what the forecast still expects from regular suppliers this week"},
+    /* Dates, not the month's name (v56, Adrian 6 Dec: "November barely ran over 30%"). Both were right: the tile for
+       calendar November said 30.2%, this row said 31% — it is the four WHOLE WEEKS 2-29 Nov ($103,256 on $333,120),
+       and the month also holds Sun 1 Nov and Mon 30 Nov ($4,533 on about $23,260). Called "November 2026 itself"
+       it read as a contradiction of the tile, so it now says which days it is and that a calendar month differs. */
+    {k:"base",v:R.base,short:`the baseline weeks against ${TARGET_COGS_PCT}%`,label:`The baseline weeks against ${TARGET_COGS_PCT}%`,
+     eg:`${fmtD(gvizDate(B.from))} to ${fmtD(gvizDate(B.to))} ran at ${G.basePct.toFixed(1)}% of income (their invoices ÷ their income) — ${money0(G.baseSpend)} on this income against ${money0(G.I*TARGET_COGS_PCT/100)}. Whole weeks, so it will not match a calendar month's figure exactly`},
+    {k:"catchup",v:R.catchup,short:"catch-up",label:"Catch-up",eg:`this month's tally before ${fmtD(m.period.start)}, folded in by the catch-up chip`}
+  ].filter(d=>Math.abs(d.v)>=0.5).sort((a,b)=>Math.abs(b.v)-Math.abs(a.v));
+  /* ONE NUMBER (v55, Adrian 6 Dec 2026: "If we're only $3,333 over spent why does it say $7,611"). v53 split the
+     rows into what pushed it over and what pulled it back and totalled each side, so the screen explaining a
+     $3,333 overspend led with $7,611 — every over before any under. Most of both sides was the same thing: the
+     lines bought most weeks, some up and some down, which is delivery timing as much as anything. Those are
+     now ONE row, their net, with the over and under figures in its small print and the lists still a tap
+     away. No side totals. Rows that run the tile's way come first, biggest first; anything running against it
+     sits below under "Going the other way". The only total on the screen is the tile's. */
+  const upSide=G.gap>=0, withIt=defs.filter(d=>upSide?d.v>0:d.v<0), against=defs.filter(d=>upSide?d.v<0:d.v>0);
+  const lead=`<div style="font-size:13px;line-height:1.55;margin:6px 0 4px">
+    ${money0(G.spend)} ${m.countdown?(m.proj?"projected":"spent or committed"):"spent"} against ${money0(G.budget)} —
+    ${TARGET_COGS_PCT}% of ${money0(G.I)} ${m.countdown?"forecast income":"income"+(m.live?" to date":"")}${R.catchup?`, ${R.catchup>0?"less":"plus"} ${money0(Math.abs(R.catchup))} catch-up`:""}.
+    ${withIt.length?`<br>Biggest piece: <b class="${upSide?"up":"down"}">${withIt[0].short||withIt[0].label}, ${sg(withIt[0].v)}</b>.`:""}
+    ${G.hot.length?`<b class="up">${n(G.hot.length,"product")} ${G.hot.length===1?"is":"are"} over by more than ${G.hot.length===1?"its":"their"} normal swing: ${money0(hotTot)}.</b>`:""}</div>`;
+  const row=d=>{ const tk=d.tab||d.k, on=d.k===cur||(d.k==="regular"&&(cur==="over"||cur==="under"||cur==="missing"));
+    return `<tr${tabs.some(t=>t[0]===tk)?` class="click" onclick="showWhy('${tk}')"`:""}><td>${on?`<b>${d.label}</b>`:d.label}<span class="eg">${d.eg}</span></td><td class="n ${cl(d.v)}">${sg(d.v)}</td></tr>`; };
+  const walk=`<table class="why"><tbody>
+    ${withIt.map(row).join("")}
+    ${against.length?`<tr class="sec"><td colspan="2">Going the other way</td></tr>${against.map(row).join("")}`:""}
+    <tr class="sum"><td>${m.countdown?(m.proj?(isOver?"Projected over":"Headroom"):(isOver?"Over for the week":"Left to spend")):(G.gap>0?"Over":"Under")+` ${TARGET_COGS_PCT}% of income`}</td>
+      <td class="n ${cl(G.gap)}" id="whytot">${sg(G.gap)}</td></tr></tbody></table>`;
+  const dim=x=>`<span style="color:var(--dim);font-size:11px">${x}</span>`;
+  const open=r=>`class="click" onclick="closeModal();go('rprod::${encodeURIComponent(r.p.key)}')"`;
+  const cut=a=>WHY_ALL?a:a.slice(0,10);
+  /* before / after: how many always-visible columns sit either side of the one hide-sm column, so the footer
+     never has more cells than a phone is showing */
+  const foot=(label,v,before,after)=>`<tfoot><tr><td colspan="${before}"><b>${label}</b></td><td class="hide-sm"></td>${after?`<td colspan="${after}"></td>`:""}<td class="num ${v>0.5?"up":v<-0.5?"down":""}"><b>${sg(v)}</b></td></tr></tfoot>`;
+  let list="";
+  if(cur==="lumpy"){
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">Bought</th><th class="num">Spent</th></tr></thead>
+      <tbody>${cut(G.lumpy).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num">${qtyFmt(r.p.qty,r.p.unit)}</td>
+        <td class="num ${r.hot?"up":""}"${r.hot?` title="More than it has ever been bought in a stretch this long"`:""}><b>${money0(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="2"><b>${n(G.lumpy.length,"line")} — total spent</b> ${dim(`${bl}'s share allows ${money0(G.lumpAllowed)}`)}</td><td class="num"><b>${money0(G.lumpNow)}</b></td></tr></tfoot></table>`;
+  } else if(cur==="missing"){
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">Usually</th><th class="num">$</th></tr></thead>
+      <tbody>${cut(G.missing).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num" style="color:var(--dim)">${qtyFmt(Math.round(r.expect*10)/10,r.p.unit)}</td>
+        <td class="num"><b>${sg(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="2"><b>${n(G.missing.length,"line")} not ordered — total</b></td><td class="num down"><b>${sg(R.missing)}</b></td></tr></tfoot></table>`;
+  } else if(cur==="over"||cur==="under"){
+    const L=cur==="over"?G.over:G.under, tot=cur==="over"?R.over:R.under;
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">Bought</th><th class="num hide-sm">Supported</th><th class="num">${cur==="over"?"Over":"Under"}</th><th class="num">$</th></tr></thead>
+      <tbody>${cut(L).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num">${r.p.qty>0?qtyFmt(r.p.qty,r.p.unit):dim("none")}</td>
+        <td class="num hide-sm" style="color:var(--dim)">${qn(r.expect)}</td>
+        <td class="num">${qn(Math.abs(r.over))}${r.pct!=null&&r.p.qty>0?` <span class="hide-sm">${dim("("+pctS(r.pct)+")")}</span>`:""}</td>
+        <td class="num ${r.hot?"up":""}"${r.hot?` title="More than ${Math.round(WK_HOT*100)}% over and beyond its normal swing"`:""}><b>${sg(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      ${foot(`${n(L.length,"product")} ${cur==="over"?"over":"under"} — total`,tot,2,1)}</table>`;
+  } else if(cur==="price"){
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">${bl}</th><th class="num">Now</th><th class="num hide-sm">Change</th><th class="num">$</th></tr></thead>
+      <tbody>${cut(G.price).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num" style="color:var(--dim)">${money(r.then)}</td><td class="num">${money(r.now)}</td>
+        <td class="num hide-sm ${r.dollars>0?"up":"down"}">${r.pct!=null?pctS(r.pct):""}</td>
+        <td class="num"><b>${sg(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      ${foot(`${n(G.price.length,"price")} moved — total on the supported quantities`,R.price,3,0)}</table>`;
+  } else if(cur==="nobase"){
+    list=`<table id="whylist"><thead><tr><th>Product</th><th class="num">Bought</th><th class="num">Spent</th></tr></thead>
+      <tbody>${cut(G.nobase).map(r=>`<tr ${open(r)}><td><b>${esc(r.p.desc)}</b><br>${dim(esc(r.p.supplier))}</td>
+        <td class="num">${qtyFmt(r.p.qty,r.p.unit)}</td><td class="num"><b>${money0(r.dollars)}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="2"><b>${n(G.nobase.length,"product")} with no baseline — total spent</b></td><td class="num"><b>${money0(G.noNow)}</b></td></tr></tfoot></table>`;
+  }
+  const len={over:G.over.length,under:G.under.length,missing:G.missing.length,lumpy:G.lumpy.length,price:G.price.length,nobase:G.nobase.length}[cur]||0;
+  const chips=tabs.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px">
+    ${tabs.map(t=>`<span class="chip sm ${t[0]===cur?"on":""}" onclick="showWhy('${t[0]}')">${t[1]} ${t[0]==="nobase"||t[0]==="lumpy"?money0(t[2]):sg(t[2])}</span>`).join("")}
+    ${len>10?`<span class="chip sm" style="margin-left:auto" onclick="whyAll()">${WHY_ALL?"top 10":"all "+len}</span>`:""}</div>`:"";
+  modal(`<div class="label">${title}</div>${lead}${walk}${chips}${list}
+    <div class="note">Supported = this period's income × each product's rate in ${bl} (what was bought ÷ income). Dollars are at the
+      price paid this time; red is more than ${Math.round(WK_HOT*100)}% over and beyond that product's own normal swing. Every row is a
+      sum and the rows add up to the tile. The first row is the net of the Over, Under and Not ordered lists below. Over, under and not ordered are lines bought most weeks of ${bl}. Lines bought in only a week or two of it — a case, a
+      drum — are taken together, spend against ${bl}'s spend on them, because one case is not "over" and a week without one is
+      not a saving. ${bl} itself is its invoices ÷ its income over the baseline weeks (${fmtD(gvizDate(B.from))} to ${fmtD(gvizDate(B.to))}). Tap a row above to list what is in it, and a product for its weeks.
+      A short period is partly delivery timing — Friday's delivery is next week's breakfast — so a month says more than a week.${
+      m.live&&!m.countdown?` This range is still running and is measured against income to date, so anything bought for the days ahead reads as over until its income arrives.`:""}${
+      m.live&&m.countdown?` The week is measured against its whole forecast income, so early in the week most lines read as under simply because they have not been ordered yet.`:""}${
+      R.committed+R.drafted>0.5?` Orders awaiting an invoice and drafts are counted as dollars but not itemised, so their products read as under until the invoice lands.`:""}${
+      G.overlap?` Part of this range is the baseline period itself, where products match their baseline by definition.`:""}</div>${close}`);
+  if(keep){ const b2=document.querySelector("#obmodal .box"); if(b2) b2.scrollTop=keep; }
+  /* a row tapped at the top of a phone screen changes a list that is off the bottom of it */
+  if(typeof tab==="string"){ const l=document.getElementById("whylist"); if(l&&l.scrollIntoView) l.scrollIntoView({block:"nearest"}); }
+}
+
 function renderGroupDrill(group){
   const m=rangeModel(), range=reportRange(), bySup={};
   INV.forEach(r=>{ if(rowGroup(r)!==group||!r.date||r.date<range.start||r.date>range.end) return;
@@ -2244,7 +2926,7 @@ function renderGroupDrill(group){
       <table><thead><tr><th>Supplier</th><th class="num">Spend</th><th class="num">Invoices</th></tr></thead>
       <tbody>${rows.map(s=>`<tr class="click" onclick="go('rsup::${encodeURIComponent(s.name)}')">
         <td><b>${esc(s.name)}</b></td><td class="num">${money(s.spend)}</td><td class="num">${s.n}</td></tr>`).join("")}</tbody></table>
-    </div>`;
+    </div>${weekCheckCard(m,group)}`;
 }
 /* ================= SUPPLIER DRILL =================
    The Supplier Explorer supplier page (Adrian, 18 Sep): a statement, the products bought,
@@ -2296,6 +2978,237 @@ function statementCard(name,range){
 /* The supplier's usual on PRODUCT LINES — fees stripped, the AVG_WEEKS complete weeks before
    the range, scaled and pro-rated like every other usual. Computed over every line, not just
    the products bought in the range, so a product dropped altogether still lowers the usual. */
+/* WHY IT'S AHEAD (Adrian, 5 Nov 2026). A pill on its own starts an argument nobody can settle:
+   "prices went up", "we were busy". This splits the gap between what was spent with a supplier and its
+   budget-by-today into parts that add up to the dollar:
+
+     normal pace       what a normal week with them costs by today, against budget at normal takings —
+                       positive means the habit itself is over its share before anything unusual happens;
+     busy-week room    the budget moves with forecast takings; a busier week than normal is extra room
+                       (negative), a quieter one less;
+     price             same products, dearer: units bought × (price now − last price before the range);
+     quantity          more (or fewer) of the products they normally get, at the old price;
+     new items         products not bought from them before this range;
+     not in yet        products normally bought by now that haven't been;
+     other             GST, freight, fees and invoices with no line detail — invoice totals carry them,
+                       product lines don't.
+
+   Usual is the like-for-like window the rest of the page uses (same days of the last AVG_WEEKS weeks,
+   or an occasional line's 12-week rate). Only for ranges where Budget/wk applies (under AVG_WEEKS weeks). */
+/* WEEK CHECK (Adrian, 10 Nov 2026). Under the tables when Hunter is on and the range is the live week: why
+   the week is over or under, what's out of the ordinary so far, and what would land it on 30% by Sunday.
+   - WHO'S CARRYING IT: each supplier's projected week (invoiced + ordered + their regular days still to come)
+     less their budget (share of 12 weeks' spend × 30% of forecast income). Those add, to the dollar, to the
+     gap in the headroom tile; the catch-up is its own line.
+   - OUT OF THE ORDINARY: an invoice on a day that supplier doesn't normally deliver, or a regular delivery
+     well above their usual for that day; an order already placed above what they'd normally bring; takings
+     on the days gone well off a normal start.
+   - TO LAND IT: the over, taken off the orders still to come — first from suppliers projected over their
+     own budget (back towards it), then spread over the rest — never more than WC_CAP of any one supplier's
+     remaining orders, because a kitchen still has to cook. What can't be found that way is said plainly.
+   On a group page the same, for that group's suppliers, against the group's share. */
+const WC_MIN=100, WC_BIG=1.35, WC_CAP=0.4;
+function weekCheck(m,group){
+  if(!BV||!m||!m.countdown||!m.proj) return null;
+  const P=m.period, pot=m.sales.forecast*TARGET_COGS_PCT/100, ct=m.catchup?m.catchup.tally:0;
+  const share=budgetShares(P.start,r=>r.supplier), grpOf={};
+  INV.forEach(r=>{ if(r.supplier) grpOf[norm(r.supplier)]=rowGroup(r); });
+  const S={}, get=n=>{ const k=norm(n); return S[k]||(S[k]={k,name:n,budget:0,proj:0,exp:0,p:null,grp:grpOf[k]||"Ungrouped"}); };
+  Object.keys(share).forEach(n=>{ get(n).budget+=share[n]*pot; });
+  Object.values(m.proj.bySup).forEach(o=>{ const s=get(o.name); s.name=o.name; s.p=o; s.proj=o.projected; s.exp=o.expected; });
+  const every=Object.values(S); every.forEach(s=>s.d=s.proj-s.budget);
+  const list=group?every.filter(s=>s.grp===group):every;
+  const vgap=-m.remaining, gap=group?list.reduce((a,s)=>a+s.d,0):vgap;
+  const dn=d=>d.toLocaleDateString("en-AU",{weekday:"short"});
+  const dayName=iso=>dn(gvizDate(iso)||new Date(iso));
+  const t=mid(new Date());
+
+  /* out of the ordinary */
+  const odd=[];
+  list.forEach(s=>{ const p=s.p; if(!p) return;
+    Object.keys(p.invDay).forEach(iso=>{ const a=p.invDay[iso], dt=gvizDate(iso); if(!dt) return; const dow=(dt.getDay()+6)%7;
+      if(+dt>+t&&a>=WC_MIN&&!p.regular[dow]){
+        odd.push({s,v:a+1e6,txt:`<b>${esc(s.name)}</b> ${money0(a)} invoiced for ${dn(dt)} ${dt.getDate()} ${dt.toLocaleDateString("en-AU",{month:"short"})} — ahead of today, on a day they deliver in ${p.seen[dow]} of the last ${AVG_WEEKS} weeks.${p.days.length?` If it's really their ${p.days.map(x=>dn(x.date)).join(" or ")} order, the forecast is counting it twice (still expecting ${money0(p.expected)}) — check with whoever ordered.`:""}`}); return; }
+      if(!p.regular[dow]){ if(a<WC_MIN) return;
+        odd.push({s,v:a,txt:p.usualWk<0.5?`<b>${esc(s.name)}</b> ${money0(a)} on ${dn(dt)} — no orders with them in the ${AVG_WEEKS} weeks before, so it's on top of everything usual.`
+          :`<b>${esc(s.name)}</b> ${money0(a)} on ${dn(dt)} — they deliver ${dn(dt)} in ${p.seen[dow]} of the last ${AVG_WEEKS} weeks, so it isn't in the usual.`}); }
+      else if(a-p.usualDay[dow]>=WC_MIN*1.5&&a>p.usualDay[dow]*WC_BIG)
+        odd.push({s,v:a-p.usualDay[dow],txt:`<b>${esc(s.name)}</b> ${money0(a)} on ${dn(dt)} against a usual ${dn(dt)} of ${money0(p.usualDay[dow])} (+${money0(a-p.usualDay[dow])}).`}); });
+    if(p.pending-p.rest>=WC_MIN) odd.push({s,v:p.pending-p.rest,txt:`<b>${esc(s.name)}</b> ${money0(p.pending)} already ordered or in a draft — ${money0(p.pending-p.rest)} more than they'd normally bring for the rest of the week.`});
+  });
+  odd.sort((a,b)=>b.v-a.v);
+  const map=dailySales(SALES), prof=dowProfile(map,weekStart(P.start),DOW_WEEKS);
+  let ia=0,inorm=0,nd=0; for(let d=mid(P.start); +d<+t&&+d<=+P.end; d=addD(d,1)){ const v=map[fmtISO(d)]; if(v===undefined) continue; ia+=v; inorm+=prof[(d.getDay()+6)%7]; nd++; }
+  const iDiff=ia-inorm, upto=dn(addD(t,-1));
+  const incomeTxt=nd&&inorm>0&&Math.abs(iDiff)>=Math.max(500,inorm*0.1)
+    ?(iDiff<0?`<b>Takings</b> ${money0(ia)} ${nd>1?`Mon–${upto}`:"on Mon"} against a normal ${money0(inorm)} (−${Math.round(-iDiff/inorm*100)}%). The forecast assumes the rest of the week is normal; if it stays quiet, the room shrinks with it.`
+             :`<b>Takings</b> ${money0(ia)} ${nd>1?`Mon–${upto}`:"on Mon"} against a normal ${money0(inorm)} (+${Math.round(iDiff/inorm*100)}%). The budget has already grown with it — order to what's selling, not to the extra room.`):"";
+
+  /* who's carrying it */
+  const reason=s=>{ const p=s.p, r=[];
+    if(!(s.budget>0.5)) r.push(`no spend with them in the last ${BUDGET_WEEKS} weeks, so no budget`);
+    if(p){
+      const one=Object.keys(p.invDay).filter(iso=>{ const dt=gvizDate(iso); return dt&&!p.regular[(dt.getDay()+6)%7]&&p.invDay[iso]>=WC_MIN; });
+      if(one.length) r.push(`${money0(one.reduce((a,i)=>a+p.invDay[i],0))} invoiced outside their usual days (${one.map(dayName).join(", ")})`);
+      const big=Object.keys(p.invDay).filter(iso=>{ const dt=gvizDate(iso); if(!dt) return false; const w=(dt.getDay()+6)%7; return p.regular[w]&&p.invDay[iso]-p.usualDay[w]>=WC_MIN&&p.invDay[iso]>p.usualDay[w]*WC_BIG; });
+      if(big.length) r.push(`${big.map(dayName).join(", ")} delivery above their usual`);
+      const mild=Object.keys(p.invDay).filter(iso=>{ const dt=gvizDate(iso); if(!dt||big.indexOf(iso)>-1) return false; const w=(dt.getDay()+6)%7; return p.regular[w]&&p.invDay[iso]-p.usualDay[w]>=50; });
+      if(mild.length) r.push(mild.map(iso=>`${dayName(iso)} ${money0(p.invDay[iso])} against a usual ${money0(p.usualDay[(gvizDate(iso).getDay()+6)%7])}`).join(", "));
+      if(s.budget>0.5&&p.usualWk>s.budget*1.1&&p.usualWk-s.budget>=50) r.push(`a normal week with them is ${money0(p.usualWk)} against a budget of ${money0(s.budget)}`);
+      if(p.expected>0.5) r.push(`${money0(p.expected)} still expected (${p.days.map(d=>dn(d.date)).join(", ")})`);
+    } else if(s.budget>0.5) r.push("nothing from them this week");
+    if(!r.length) r.push(`${money0(s.proj)} projected against a budget of ${money0(s.budget)}`);
+    return r.join(" · ");
+  };
+  const over=list.filter(s=>s.d>=25).sort((a,b)=>b.d-a.d), top=over.slice(0,6), restL=list.filter(s=>top.indexOf(s)<0);
+  const restV=restL.reduce((a,s)=>a+s.d,0);
+  top.forEach(s=>s.why=reason(s));
+
+  /* to land it */
+  const need=vgap>0?(group?Math.min(vgap,Math.max(0,gap)):vgap):0;
+  const pool=list.filter(s=>s.exp>0.5).map(s=>({s,cap:s.exp*WC_CAP,c:0}));
+  let shortfall=0;
+  if(need>0.5){
+    const base=pool.map(x=>Math.min(Math.max(0,x.s.d),x.cap)), bs=base.reduce((a,b)=>a+b,0);
+    if(bs>=need) pool.forEach((x,i)=>x.c=base[i]*need/bs);
+    else { pool.forEach((x,i)=>x.c=base[i]); const R=need-bs, A=pool.reduce((a,x)=>a+x.cap-x.c,0);
+      if(R<=A) pool.forEach(x=>x.c+=(x.cap-x.c)*R/(A||1)); else { pool.forEach(x=>x.c=x.cap); shortfall=R-A; } }
+  }
+  const cuts=pool.filter(x=>x.c>=10).sort((a,b)=>b.c-a.c);
+
+  /* what to do, from the supplier's own Against budget lines */
+  const tips=[];
+  if(over.length){
+    const prods=rangeProducts(P);
+    over.filter(s=>s.p&&s.p.invoiced>0.5).slice(0,3).forEach(s=>{
+      const w=budgetWhy(s.name,P,prods.filter(p=>p.supplier===s.name)); if(!w||w.none) return;
+      const R={}; w.rows.forEach(r=>R[r.k]=r);
+      if(R.qty&&R.qty.v>=50) tips.push(`<b>${esc(s.name)}</b> — more of the usual items than normal (+${money0(R.qty.v)}${R.qty.eg?`: ${R.qty.eg}`:""}). Use what's on hand before the next order.`);
+      if(R.price&&R.price.v>=50) tips.push(`<b>${esc(s.name)}</b> — prices up ${money0(R.price.v)} this week (${R.price.eg}). Query it with them before the next order.`);
+      if(R["new"]&&R["new"].v>=WC_MIN) tips.push(`<b>${esc(s.name)}</b> — new or one-off lines ${money0(R["new"].v)} (${R["new"].eg}). Hold them till next week unless they're for something booked.`);
+    });
+  }
+  let otherGroups="";
+  if(group&&vgap>0&&gap<=0.5){
+    const G={}; every.forEach(s=>{ G[s.grp]=(G[s.grp]||0)+s.d; });
+    otherGroups=Object.keys(G).filter(g=>g!==group&&G[g]>=25).sort((a,b)=>G[b]-G[a]).slice(0,3).map(g=>`${esc(g)} +${money0(G[g])}`).join(", ");
+  }
+  return {m,group,gap,vgap,ct,list,top,restL,restV,odd,incomeTxt,need,cuts,shortfall,tips,otherGroups,
+    budget:list.reduce((a,s)=>a+s.budget,0),projected:list.reduce((a,s)=>a+s.proj,0),expected:list.reduce((a,s)=>a+s.exp,0)};
+}
+function weekCheckCard(m,group){
+  const w=weekCheck(m,group); if(!w) return "";
+  const sg=v=>Math.abs(v)<0.5?"–":(v>0?"+":"−")+money0(Math.abs(v));
+  const cls=v=>v>0.5?"pos":v<-0.5?"neg":"";
+  const who=group?esc(group):"The week";
+  const head=w.gap>0.5
+    ?`<b style="color:var(--red)">${who} is projected ${money0(w.gap)} over ${group?"its share":`the ${TARGET_COGS_PCT}% target`}</b>`
+    :`<b style="color:var(--green)">${who} is on track — ${money0(-w.gap)} ${group?"inside its share":"of headroom after the usual orders"}</b>`;
+  const sub=group
+    ?`${money0(w.projected)} projected against a share of ${money0(w.budget)}. Whole venue: ${w.vgap>0.5?`${money0(w.vgap)} over`:`${money0(-w.vgap)} headroom`}.`
+    :`${money0(w.m.projected)} projected against ${money0(w.m.budget)} — ${TARGET_COGS_PCT}% of the ${money0(w.m.sales.forecast)} forecast income${w.ct?` ${w.ct<0?"less":"plus"} the catch-up`:""}.`;
+  const rows=w.top.map(s=>`<tr><td><b>${esc(s.name)}</b>${group?"":` <span class="pill">${esc(s.grp)}</span>`}<span class="eg">${s.why}</span></td><td class="n ${cls(s.d)}">${sg(s.d)}</td></tr>`).join("");
+  const land=w.need>0.5
+    ?`<div class="label" style="margin-top:14px">To land it by Sunday</div>
+      <div style="font-size:13px;margin-bottom:6px">Take ${money0(w.need)} off the ${money0(w.expected)} still to come${group?` from ${esc(group)}`:""}${w.cuts.length?":":"."}</div>
+      ${w.cuts.length?`<table class="why"><tbody>${w.cuts.map(x=>{ const f=1-x.c/(x.s.p.rest||x.s.exp);
+        return `<tr><td><b>${esc(x.s.name)}</b><span class="eg">${x.s.p.days.map(d=>`${d.date.toLocaleDateString("en-AU",{weekday:"short"})} usually ${money0(d.amt)} → ${money0(Math.round(d.amt*f/10)*10)}`).join(" · ")}${x.s.d>0.5?` — projected ${money0(x.s.d)} over their own budget`:""}</span></td>
+        <td class="n">−${money0(x.c)}</td></tr>`; }).join("")}</tbody></table>`:""}
+      ${w.shortfall>0.5?`<div class="note" style="color:var(--red)">Trimming more than ${Math.round(WC_CAP*100)}% off an order isn't realistic, so <b>${money0(w.shortfall)}</b> can't come back through orders this week — it rolls into next week's catch-up unless takings beat the forecast.</div>`
+        :`<div class="note">Or ${money0(w.need/(TARGET_COGS_PCT/100))} more takings than the forecast. Hit the order targets and the week lands on ${TARGET_COGS_PCT}%.</div>`}`
+    :(w.otherGroups?`<div class="note" style="margin-top:12px">${esc(group)} is inside its share. The week's over sits with ${w.otherGroups}.</div>`
+      :`<div class="note" style="margin-top:12px"><b>Order to usual.</b> The headroom is the cushion for a quiet weekend or a late invoice, not extra to spend.</div>`);
+  return `<div class="card" id="weekcheck"><div class="label">Hunter — ${group?esc(group)+" — ":""}why, and what to do</div>
+    <div style="font-size:15px;margin-bottom:4px">${head}</div>
+    <div style="font-size:12px;color:var(--dim)">${sub}</div>
+    ${w.top.length?`<div class="label" style="margin-top:14px">Who's carrying it</div>
+    <table class="why"><tbody>${rows}
+      <tr><td>${w.top.length?"Everyone else":"Every supplier"} (${w.restL.length})<span class="eg">Under or near their budget for the week, including the ones not used yet.</span></td><td class="n ${cls(w.restV)}">${sg(w.restV)}</td></tr>
+      ${!group&&Math.abs(w.ct)>=0.5?`<tr><td>Catch-up from earlier this month<span class="eg">${w.ct<0?"Over":"Under"} 30% from ${fmtD(w.m.catchup.from)} – ${fmtD(w.m.catchup.to)}, folded into this week.</span></td><td class="n ${cls(-w.ct)}">${sg(-w.ct)}</td></tr>`:""}
+      <tr class="tot"><td>${w.gap>=0?"Projected over":"Projected under"}</td><td class="n">${sg(w.gap)}</td></tr>
+    </tbody></table>`:""}
+    ${w.odd.length||w.incomeTxt?`<div class="label" style="margin-top:14px">Out of the ordinary so far</div>
+    <ul class="wc">${w.incomeTxt?`<li>${w.incomeTxt}</li>`:""}${w.odd.slice(0,6).map(o=>`<li>${o.txt}</li>`).join("")}</ul>`:""}
+    ${land}
+    ${w.tips.length?`<ul class="wc" style="margin-top:8px">${w.tips.map(t=>`<li>${t}</li>`).join("")}</ul>`:""}
+    <div class="note">Projected = invoiced + ordered + each supplier's regular days still to come. Budget = their share of ${BUDGET_WEEKS} weeks' spend ×
+      ${TARGET_COGS_PCT}% of forecast income. Targets come off suppliers already over their own budget first, and never more than
+      ${Math.round(WC_CAP*100)}% of any order.</div></div>`;
+}
+function normalIncome(range){
+  const map=dailySales(SALES), s0=mid(range.start); let t=0;
+  for(let i=1;i<=7*DOW_WEEKS;i++){ const v=map[fmtISO(addD(s0,-i))]; if(v) t+=v; }
+  const days=Math.round((+mid(range.end)-+s0)/864e5)+1;
+  return t/DOW_WEEKS*days/7;
+}
+function budgetWhy(name,range,prods){
+  const d=spendRows(range); if(!d.short) return null;
+  const o=d.sup.find(x=>x.name===name); if(!o||!(o.budget>0)) return {o,none:true};
+  const U=usualPlan(range), live=U.sc.live, S=o.spend, B=o.budgetToDate, Uinv=o.usualToDate||0;
+  const ni=normalIncome(range), fi=d.pot/(TARGET_COGS_PCT/100);
+  const Bn=fi>0?B*ni/fi:B;
+  const inRange={}; prods.forEach(p=>inRange[p.key]=1);
+  let dropped=0; const droppedList={};
+  LINES.forEach(l=>{ if(l.supplier!==name||!l.date||l.date>=mid(range.start)||!(l.price>0)||!(l.qty>0)||FEE.test(l.desc)) return;
+    if(!U.inWin(l.date,AVG_WEEKS)) return; const k=l.key||prodKey(l.supplier,l.code,l.desc,l.unit); if(inRange[k]) return;
+    const v=l.total*U.factor(AVG_WEEKS); dropped+=v; droppedList[k]=droppedList[k]||{desc:l.desc,v:0}; droppedList[k].v+=v; });
+  const old=prods.filter(p=>!p.isNew), nw=prods.filter(p=>p.isNew);
+  old.forEach(p=>{ p.qtyEff=p.spend-p.extra-p.usualSpend; });
+  /* While the week runs, a usual item that has come in short so far is timing, not a saving: its shortfall
+     joins "not in yet" and only the overs count as quantity. Once the week is done, both directions are real. */
+  const short=live?old.filter(p=>p.qtyEff<-0.5):[];
+  short.forEach(p=>{ droppedList[p.key]={desc:p.desc,v:-p.qtyEff}; });
+  const qtyOf=p=>live?Math.max(0,p.qtyEff):p.qtyEff;
+  const price=old.reduce((a,p)=>a+p.extra,0), qty=old.reduce((a,p)=>a+qtyOf(p),0), newItems=nw.reduce((a,p)=>a+p.spend,0);
+  dropped+=short.reduce((a,p)=>a-p.qtyEff,0);
+  const lineGap=price+qty+newItems-dropped, other=(S-Uinv)-lineGap;
+  const top=(arr,f,n)=>arr.filter(p=>f(p)>=0.5).sort((a,b)=>f(b)-f(a)).slice(0,n||3);
+  return {o,live,S,B,gap:S-B,ni,fi,
+    rows:[
+      {k:"normal",label:"Normal pace with them",v:Uinv-Bn,
+        eg:Uinv-Bn>0.5?`A normal ${live?"week to "+DAYSHORT:"week"} with them is ${money0(Uinv)} against a budget of ${money0(Bn)} at normal takings — the habit is over their share before anything unusual happens.`
+          :`A normal ${live?"week to "+DAYSHORT:"week"} with them (${money0(Uinv)}) sits inside their budget at normal takings (${money0(Bn)}).`},
+      {k:"busy",label:fi>=ni?"Busier week — extra room":"Quieter week — less room",v:-(B-Bn),
+        eg:ni>0?`Takings ${live||ORDER_IN?"forecast at":"were"} ${money0(fi)} against a normal ${money0(ni)} (${fi>=ni?"+":"−"}${Math.abs(Math.round((fi/ni-1)*100))}%). The budget moves with takings, so ${fi>=ni?"a busy week is already allowed for here":"a quiet week means less room"}.`:""},
+      {k:"price",label:"Prices",v:price,
+        eg:top(old,p=>p.extra).map(p=>`${esc(p.desc)} +${money0(p.extra)} (was ${money(p.base)}, now ${money(p.price)})`).join(" · ")||""},
+      {k:"qty",label:qty>=0?"More of the usual items":"Fewer of the usual items",v:qty,
+        eg:(qty>=0?top(old,p=>p.qtyEff):top(old,p=>-p.qtyEff)).map(p=>`${esc(p.desc)} ${Math.round(p.qty*10)/10} vs ${Math.round(p.usualQty*10)/10} ${esc(p.unit||"")} (${p.qtyEff>=0?"+":"−"}${money0(Math.abs(p.qtyEff))})`).join(" · ")},
+      {k:"new",label:"New or one-off items",v:newItems,
+        eg:top(nw,p=>p.spend).map(p=>`${esc(p.desc)} ${money0(p.spend)}`).join(" · ")},
+      {k:"notyet",label:live?"Usual items not in yet":ORDER_IN?"Usual items not on this week's order":"Usual items not bought",v:-dropped,
+        eg:Object.values(droppedList).sort((a,b)=>b.v-a.v).slice(0,3).map(x=>`${esc(x.desc)} ${money0(x.v)}`).join(" · ")+(dropped>0.5&&live?(" — may still come this week"):"")},
+      {k:"other",label:"GST, freight, fees, unitemised",v:other,eg:"Invoice totals carry these; product lines don't."}
+    ]};
+}
+let ORDER_IN=false;
+function budgetWhyCard(name,range,prods){
+  let w=budgetWhy(name,range,prods); if(!w) return "";
+  const orderIn=!!(w.o&&w.o.orderIn);
+  if(orderIn){ SCALE_FULL=true; ORDER_IN=true;
+    try{ w=budgetWhy(name,range,rangeProducts(range).filter(p=>p.supplier===name)); } finally{ SCALE_FULL=false; ORDER_IN=false; }
+    if(!w) return ""; }
+  if(w.none) return w.o?`<div class="card"><div class="label">Against budget</div><div class="note" style="margin-top:0">No spend with ${esc(name)} in the ${BUDGET_WEEKS} weeks before this range, so they have no budget share yet.</div></div>`:"";
+  const sg=v=>Math.abs(v)<0.5?"–":(v>0?"+":"−")+money0(Math.abs(v));
+  const cls=v=>v>0.5?"pos":v<-0.5?"neg":"";
+  const ahead=w.gap>Math.max(w.B*PACE_PCT,PACE_MIN), behind=w.gap<-0.5;
+  const head=orderIn
+    ?(w.gap>0.5?`<b style="color:var(--red)">Week's order is in — ${money0(w.gap)} over the week's budget</b>`:`<b style="color:var(--green)">Week's order is in — ${money0(-w.gap)} under the week's budget ✓</b>`)
+    :w.live
+    ?(ahead?`<b style="color:var(--amber)">${money0(w.gap)} ahead of pace</b>`:behind?`<b>${money0(-w.gap)} under pace</b> — so far; most of that is usually timing`:`<b>On pace</b>`)
+    :(w.gap>0.5?`<b style="color:var(--red)">${money0(w.gap)} over budget</b>`:`<b style="color:var(--green)">${money0(-w.gap)} under budget ✓</b>`);
+  const rows=w.rows.filter(r=>Math.abs(r.v)>=0.5||r.k==="normal");
+  return `<div class="card" id="vsbudget"><div class="label">Against budget — ${esc(range.label)}</div>
+    <div style="font-size:15px;margin-bottom:4px">${head}</div>
+    <div style="font-size:12px;color:var(--dim)">${orderIn?`They normally deliver ${deliveriesPerWeek(name,range.start)===1?"once":deliveriesPerWeek(name,range.start)+" times"} a week and this week's ${deliveriesPerWeek(name,range.start)===1?"delivery is":"deliveries are"} in, so this is the whole week. `:""}Spent ${money0(w.S)} against ${w.live?`${money0(w.B)} normal by ${esc(DAYSHORT)} (budget ${money0(w.o.budgetWk)} for the week)`:`a budget of ${money0(w.B)}`}.</div>
+    <table class="why"><tbody>
+      ${rows.map(r=>`<tr><td>${esc(r.label)}${r.eg?`<span class="eg">${r.eg}</span>`:""}</td><td class="n ${cls(r.v)}">${sg(r.v)}</td></tr>`).join("")}
+      <tr class="tot"><td>${w.gap>=0?"Ahead of budget":"Under budget"}${w.live?" so far":""}</td><td class="n">${sg(w.gap)}</td></tr>
+    </tbody></table>
+    <div class="note">Each line adds to the total, to the dollar. <b>Normal pace</b> is what this supplier usually costs by now (the same days of the
+      last ${AVG_WEEKS} weeks) against their budget; the rest is what's different about this ${w.live?"week so far":"week"}. Budget = their share of
+      spend over ${BUDGET_WEEKS} weeks × ${TARGET_COGS_PCT}% of takings.</div></div>`;
+}
 function usualLineSpend(name,range){
   const U=usualPlan(range), sc=U.sc, uFrom=addD(mid(range.start),-7*AVG_WEEKS), uTo=mid(range.start);
   let t=0, w=0, seen=false;
@@ -2308,10 +3221,11 @@ function usualLineSpend(name,range){
    it. Nothing where the supplier has no history before the range. */
 function driversNote(name,prods,range){
   const u=usualLineSpend(name,range); if(!u.seen) return "";
+  DRV_NAME=name;              // what "break it down" opens (showDrivers)
   const spend=prods.reduce((a,p)=>a+p.spend,0), d=spend-u.scaled, sc=u.sc;
   const over=spend>u.scaled*1.1, under=spend<u.scaled*0.9;
   const usualTxt=`usual ${money0(u.scaled)} (${usualWords(u.U)})`;
-  if(!over&&!under) return `<div class="note" style="margin:0 0 10px"><b>About usual</b> — ${money0(spend)} against ${usualTxt}.</div>`;
+  if(!over&&!under) return `<div class="note" style="margin:0 0 10px"><b>About usual</b> — ${money0(spend)} against ${usualTxt}.${driversLink()}</div>`;
   /* Only products carrying an arrow are named: mid-week, those already past a whole normal week;
      on a finished range, those more than 10% over (or under) usual. New products never. */
   const pool=over?prods.filter(p=>p.up&&p.over>=DELTA_MIN).sort((a,b)=>b.over-a.over)
@@ -2325,7 +3239,108 @@ function driversNote(name,prods,range){
   return `<div id="drivers" style="font-size:13px;margin:0 0 10px;line-height:1.5">
     <b class="${over?"up":"down"}">${money0(Math.abs(d))} ${over?"over":"under"} usual</b> — ${money0(spend)} against ${usualTxt}.
     ${top.length?`${lead}: ${list}${rest?` and ${rest} more`:""}.`:""}
-    ${tail}</div>`;
+    ${tail}${driversLink()}</div>`;
+}
+/* ================= THE DRIVERS, IN FULL (v50, Adrian 6 Dec 2026) =================
+   The note above names three products and says "and 5 more". "Great to see this on the supplier view. Why
+   not drill down for more detail" — so the note opens this: every product behind the over- or under-usual
+   figure, in four piles that ADD UP to it.
+
+   Usual is the note's usual exactly (usualPlan: the same days of the last AVG_WEEKS weeks for a week or less,
+   the weekly rate scaled for anything longer), taken product by product, so the piles sum to the headline
+   to the cent — the note's own figure is the sum of every product's spend less the sum of every product's
+   usual, and this is the same subtraction done before adding up:
+
+     more      bought, and more than its usual                      spend − usual   (+)
+     extra     bought, with nothing in the usual weeks at all       all of it       (+)   new, or bought now and then
+     less      bought, and less than its usual                      spend − usual   (−)
+     missing   in the usual weeks, not bought this time             −usual          (−)
+
+   The note itself only NAMES products carrying an arrow (past a whole normal week, beyond their busiest
+   recent week); the lists here are everything, by dollars, with the arrow shown where it applies. So the
+   top of "more" can differ from the three in the sentence, by design. Price is not a fifth pile — a rise
+   is inside "more" — but what price changes came to is stated, and each row carries its change. */
+let DRV_NAME=null, DRV_TAB=null, DRV_ALL=false;
+function driversBreakdown(name,range){
+  const U=usualPlan(range), f=U.factor(AVG_WEEKS), s0=+mid(range.start), P={};
+  LINES.forEach(l=>{
+    if(l.supplier!==name||!l.date||!(l.price>0)||!(l.qty>0)||FEE.test(l.desc)||l.date>range.end) return;
+    const k=l.key||prodKey(l.supplier,l.code,l.desc,l.unit);
+    const p=P[k]||(P[k]={key:k,desc:l.desc,unit:l.unit,qty:0,spend:0,uQty:0,uSpend:0,seen:false,bought:false,at:-1});
+    const d=+l.date;
+    if(d>=s0){ p.bought=true; p.qty+=l.qty; p.spend+=l.total; }
+    else { p.seen=true; if(U.inWin(l.date,AVG_WEEKS)){ p.uQty+=l.qty*f; p.uSpend+=l.total*f; } }
+    if(d>=p.at){ p.at=d; p.desc=l.desc; p.unit=l.unit; }
+  });
+  const flags={}; rangeProducts(range).forEach(p=>{ if(p.supplier===name) flags[p.key]=p; });
+  const D={more:[],extra:[],less:[],missing:[],tot:{more:0,extra:0,less:0,missing:0},spend:0,usual:0,U,price:0,priceN:0};
+  Object.values(P).forEach(p=>{
+    D.spend+=p.spend; D.usual+=p.uSpend;
+    const g=p.bought?(p.uSpend>0?(p.spend>=p.uSpend?"more":"less"):"extra"):(p.uSpend>0?"missing":null);
+    if(!g) return;
+    p.diff=p.spend-p.uSpend; p.f=flags[p.key]||null; D.tot[g]+=p.diff;
+    if(Math.abs(p.diff)>=0.5) D[g].push(p);
+  });
+  Object.values(flags).forEach(p=>{ if(p.baseFromBefore&&Math.abs(p.extra)>=0.5){ D.price+=p.extra; D.priceN++; } });
+  D.more.sort((a,b)=>b.diff-a.diff); D.extra.sort((a,b)=>b.diff-a.diff);
+  D.less.sort((a,b)=>a.diff-b.diff); D.missing.sort((a,b)=>a.diff-b.diff);
+  D.gap=D.spend-D.usual; D.check=D.tot.more+D.tot.extra+D.tot.less+D.tot.missing-D.gap;
+  return D;
+}
+function driversLink(){ return ` <a id="drvlink" role="button" tabindex="0" style="font-weight:600;text-decoration:underline dotted;cursor:pointer;white-space:nowrap;color:var(--ink)" onclick="showDrivers(null)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showDrivers(null)}">break it down ›</a>`; }
+function drvAll(){ DRV_ALL=!DRV_ALL; showDrivers(); }
+/* tab: null opens fresh (from the note), a name switches the list, undefined redraws as it is. */
+function showDrivers(tab){
+  const name=DRV_NAME; if(!name) return;
+  const old=document.querySelector("#obmodal .box"), keep=tab!==null&&old?old.scrollTop:0;
+  if(tab===null){ DRV_TAB=null; DRV_ALL=false; } else if(tab!==undefined&&tab!==DRV_TAB){ DRV_TAB=tab; DRV_ALL=false; }
+  const range=reportRange(), D=driversBreakdown(name,range), T=D.tot, sc=D.U.sc;
+  const sg=v=>Math.abs(v)<0.5?"$0":(v<0?"−":"+")+money0(Math.abs(v)), cl=v=>Math.abs(v)<0.5?"":v>0?"pos":"neg";
+  const n=(c,one)=>c+" "+one+(c===1?"":"s");
+  const never=D.extra.filter(p=>!p.seen).length;
+  const tabs=[["more","More",T.more,D.more],["extra","Not usual",T.extra,D.extra],
+              ["less","Less",T.less,D.less],["missing","Not bought",T.missing,D.missing]].filter(t=>t[3].length);   // short: four of them on a phone
+  let cur=DRV_TAB&&tabs.some(t=>t[0]===DRV_TAB)?DRV_TAB:null;
+  if(!cur&&tabs.length){ const want=D.gap>=0?["more","extra"]:["less","missing"]; cur=(tabs.find(t=>want.indexOf(t[0])>=0)||tabs[0])[0]; }
+  const row=(key,label,eg,v)=>`<tr${tabs.some(t=>t[0]===key)?` class="click" onclick="showDrivers('${key}')"`:""}><td>${key===cur?`<b>${label}</b>`:label}<span class="eg">${eg}</span></td><td class="n ${cl(v)}">${sg(v)}</td></tr>`;
+  const walk=`<table class="why"><tbody>
+    ${row("more","Bought more than usual",n(D.more.length,"product"),T.more)}
+    ${row("extra","Not in the usual weeks",`${n(D.extra.length,"product")}${D.extra.length?" — "+[never?`${never} never bought from them before`:"",D.extra.length>never?`${D.extra.length-never} bought now and then`:""].filter(Boolean).join(", "):""}`,T.extra)}
+    ${row("less","Bought less than usual",n(D.less.length,"product"),T.less)}
+    ${row("missing","Usually bought, not this time",n(D.missing.length,"product"),T.missing)}
+    <tr class="sum"><td>${Math.abs(D.gap)<0.5?"Level with usual":D.gap>0?"Over usual":"Under usual"}</td><td class="n ${cl(D.gap)}" id="drvtot">${sg(D.gap)}</td></tr></tbody></table>`;
+  const dim=x=>`<span style="color:var(--dim);font-size:11px">${x}</span>`;
+  const cut=a=>DRV_ALL?a:a.slice(0,10);
+  const L=(tabs.find(t=>t[0]===cur)||[0,0,0,[]])[3], tot=T[cur]||0;
+  const open=p=>`class="click" onclick="closeModal();go('rprod::${encodeURIComponent(p.key)}')"`;
+  /* under the product's name: the arrow the supplier table gives it, and its price change, where there is one */
+  const sub=p=>{ const f=p.f, bits=[];
+    if(f&&f.up) bits.push(`<span class="up">▲ ${f.live?"past a normal week":"more than usual"}</span>`);
+    if(f&&f.down) bits.push(`<span class="down">▼ less than usual</span>`);
+    if(f&&f.baseFromBefore&&f.change!=null&&Math.abs(f.change)>=0.05) bits.push(`price ${creepChip(f)}`);
+    if(cur==="extra") bits.push(p.seen?"bought now and then":`<span class="pill">new</span>`);
+    return bits.length?`<br>${dim(bits.join(" · "))}`:""; };
+  const q=v=>String(Math.round(v*10)/10);
+  const list=!L.length?"":`<table id="drvlist"><thead><tr><th>Product</th>${cur==="missing"?"":`<th class="num">Bought</th>`}${cur==="extra"?"":`<th class="num">Usual</th>`}<th class="num">$</th></tr></thead>
+    <tbody>${cut(L).map(p=>`<tr ${open(p)}><td><b>${esc(p.desc)}</b>${sub(p)}</td>
+      ${cur==="missing"?"":`<td class="num">${qtyFmt(p.qty,p.unit)}</td>`}
+      ${cur==="extra"?"":`<td class="num" style="color:var(--dim)">${cur==="missing"?qtyFmt(Math.round(p.uQty*10)/10,p.unit):q(p.uQty)}</td>`}
+      <td class="num ${p.f&&p.f.up?"up":""}"><b>${sg(p.diff)}</b></td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="${cur==="missing"||cur==="extra"?2:3}"><b>${n(L.length,"product")} — total</b></td><td class="num ${tot>0.5?"up":tot<-0.5?"down":""}"><b>${sg(tot)}</b></td></tr></tfoot></table>`;
+  const chips=tabs.length?`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px">
+    ${tabs.map(t=>`<span class="chip sm ${t[0]===cur?"on":""}" onclick="showDrivers('${t[0]}')">${t[1]} ${sg(t[2])}</span>`).join("")}
+    ${L.length>10?`<span class="chip sm" style="margin-left:auto" onclick="drvAll()">${DRV_ALL?"top 10":"all "+L.length}</span>`:""}</div>`:"";
+  modal(`<div class="label">${Math.abs(D.gap)<0.5?"Level with usual":`${money0(Math.abs(D.gap))} ${D.gap>0?"over":"under"} usual`} — ${esc(name)}</div>
+    <div style="font-size:13px;line-height:1.55;margin:6px 0 4px">${money0(D.spend)} in ${esc(range.label)} against usual ${money0(D.usual)} (${usualWords(D.U)}).
+      ${Math.abs(D.price)>=1?`<b class="${D.price>0?"up":"down"}">Price ${D.price>0?"rises":"drops"} on ${n(D.priceN,"product")} account for ${sg(D.price)} of it</b> — the rest is quantity.`:"None of it is price — it is all quantity."}</div>
+    ${walk}${chips}${list}
+    <div class="note">Usual is each product's own spend over ${D.U.short?`the same days of the last ${AVG_WEEKS} weeks`:`the ${AVG_WEEKS} full weeks before the range, scaled to its length`}, so the four
+      rows add up to the figure on the supplier page. ▲ is the same arrow the product table shows: more than a normal week and more than in any
+      single recent week. Price is measured against the last price paid before the range. Tap a row to list what is in it, and a product for its weeks.${
+      sc.live?` This range is still running, so a delivery that landed a day early or late shows here until it closes.`:""}</div>
+    <div style="margin-top:12px"><a class="btn outline" onclick="closeModal()">Close</a></div>`);
+  if(keep){ const b2=document.querySelector("#obmodal .box"); if(b2) b2.scrollTop=keep; }
+  if(typeof tab==="string"){ const l=document.getElementById("drvlist"); if(l&&l.scrollIntoView) l.scrollIntoView({block:"nearest"}); }
 }
 const deltaChip=p=>{
   if(p.isNew) return `<span class="up">+${money(p.spend)}</span> <span class="pill" title="never bought before this range">new</span>`;
@@ -2350,12 +3365,12 @@ function renderSupplierProducts(name){
     <a class="back" onclick="go('')">All suppliers</a>
     ${sset(name).orderHere?`<div style="margin-bottom:10px"><a class="btn outline" onclick="go('s::${encodeURIComponent(name)}')">🛒 Build order</a></div>`
       :sset(name).portal_only?`<div class="note" style="margin:0 0 10px">Orders go through this supplier's own portal — no ordering here. Change that in Admin.</div>`:""}
-    ${statementCard(name,range)}
+    ${BV?budgetWhyCard(name,range,all)+"\n    ":""}${statementCard(name,range)}
     <div class="card">
       <div class="label">Products (${rows.length}) — ${esc(range.label)}
         ${hiddenN?`<span class="chip sm ${SHOW_HIDDEN?"on":""}" onclick="toggleHidden()" style="margin-left:8px">${SHOW_HIDDEN?"hiding":"show"} ${hiddenN} turned-off</span>`:""}</div>
       ${rows.length?`<div style="font-size:20px;font-weight:700;font-family:var(--mono);margin-bottom:6px">${money(spend)}</div>
-      ${driversNote(name,all,range)}
+      ${BV&&spendRows(range).short?"":driversNote(name,all,range)}
       <table><thead><tr>${head("name","Product")}${head("cat","Category","hide-sm")}${head("qty","Qty","num")}
         ${head("spend","Spend","num")}${head("price","Price","num")}${head("was","Was","num hide-sm")}${head("change","Change","num")}</tr></thead>
       <tbody>${rows.map(p=>`<tr class="click" onclick="go('rprod::${encodeURIComponent(p.key)}')">
@@ -2378,6 +3393,294 @@ function renderSupplierProducts(name){
     </div>
     ${invoicePanel(name,null,60,range)}`;
 }
+/* ================= WEEKLY BUYING AGAINST INCOME (v43–v45, Adrian 6 Dec 2026) =================
+   "Bacon purchasing is soaring" — and the 90-day average on this page could not say whether it was, because
+   higher buying raises the average it is being judged against. So the yardstick here is INCOME, not the
+   item's own recent past:
+
+     baseline rate = everything bought ÷ all income, over a FIXED period (WK_BASELINE)
+
+   v43–v44 measured against the item's whole history up to WK_RECENT weeks ago. That still drifts: buy too
+   much for long enough and it becomes the new normal ("If Ange continues to overspend, it will become the
+   new baseline"). So v45 pins it to a period Adrian picked — November 2026, erratic week to week but close
+   to target as a month. New weeks never enter it. Each week's income × that rate is "what income supports",
+   in the item's own unit, which is what lets the chart sit on ONE axis: bars are what was bought, the line
+   is what that week's income supports.
+
+   Three cases, reported as base.mode:
+     "period"  bought in at least WK_BASE_MIN of the baseline weeks — the rate is the baseline period's.
+     "before"  bought in it, but too rarely (monthly drums of oil, spirits) for four weeks to mean anything —
+               the rate is the item's whole history up to the END of the baseline period. Still fixed.
+               These are the lumpy lines, so a week is only red when it also beats their biggest week.
+     "rolling" no baseline: NOTHING bought in the baseline period (v47 — Adrian, on a chicken line bought once
+               in October and once in December and flagged +837%: "0kg in the baseline, perhaps shouldn't be
+               shown?"), or too little history by the end of it (a new product). The old v44 rule, first
+               purchase up to WK_RECENT weeks ago, labelled "Usual rate"; it still moves, and these products
+               are left off the Reports list. base.skipped says it existed but was not bought in the period.
+   The normal swing always comes from the long history (everything up to the end of the baseline period,
+   around that history's own rate): four weeks is too few to say how much an item bounces.
+
+   WK_BASELINE is a setting, not a lock — Adrian expects to adjust these levels. When he does it should come
+   from somewhere Ange does not see (an admin-only config), not from a control on this page.
+
+   A week's buying is not a week's use — Friday's delivery is next week's breakfast — so single weeks swing
+   (bacon: 24 to 56 packs on flat income). Two guards against crying wolf: a single week is only marked when
+   it is over by more than WK_HOT *and* more than twice the item's own normal week-to-week swing; and the
+   verdict comes from the last WK_RECENT full weeks together, not from any one of them.
+
+   The week in progress uses the same income forecast as the header (days gone at what they took, days to
+   come at their weekday's usual), because by Friday the week's buying is mostly done while a third of its
+   income is not. It is only ever flagged for being OVER — a Monday is not "80% under".
+
+   Income is every ledger venue together (LEDGER_VENUES) — at Glenorchy that is Glenorchy alone. Ported from
+   Cambridge Central v43–v61 (preview) on 11 Dec 2026; live (ghq-v21) holds back v57–v61 to match Cambridge live v56. The November 2026 baseline is Glenorchy's own buying and income. */
+const WK_SHOW=26, WK_RECENT=4, WK_MIN_BASE=6, WK_HIGH=0.15, WK_HOT=0.30;
+/* Whole Monday-to-Sunday weeks, as ISO dates. */
+const WK_BASELINE={label:"November 2026", from:"2026-11-02", to:"2026-11-29"}, WK_BASE_MIN=3;
+let PH_VIEW="week", PH_OPEN=null, PH_W=null;
+try{ if(localStorage.getItem("ghq_ph_view")==="delivery") PH_VIEW="delivery"; }catch(e){}
+function setPhView(v){ PH_VIEW=v; try{ localStorage.setItem("ghq_ph_view",v); }catch(e){} route(); }
+function togglePhWeek(k){ PH_OPEN = PH_OPEN===k ? null : k; route(); }
+function weeklyUsage(key,now){
+  const today=now||new Date(), t=mid(today), thisWk=weekStart(t);
+  const buys=LINES.filter(l=>l.key===key&&l.price>0&&l.qty>0&&l.date&&!FEE.test(l.desc)&&+weekStart(l.date)<=+thisWk);
+  if(!buys.length) return null;
+  const map=dailySales(SALES);
+  const first=weekStart(new Date(Math.min(...buys.map(b=>+b.date))));
+  const weeks=[], idx={};
+  for(let w=first; +w<=+thisWk; w=addD(w,7)){
+    const o={key:fmtISO(w),start:w,end:addD(w,6),qty:0,spend:0,buys:[],income:0,days:0,live:+w===+thisWk};
+    for(let d=0;d<7;d++){ const v=map[fmtISO(addD(w,d))]; if(v!==undefined){ o.income+=v; o.days++; } }
+    idx[o.key]=o; weeks.push(o);
+  }
+  buys.forEach(b=>{ const o=idx[fmtISO(weekStart(b.date))]; if(o){ o.qty+=b.qty; o.spend+=b.total; o.buys.push(b); } });
+  weeks.forEach(o=>o.buys.sort((a,b)=>b.date-a.date));
+  /* Price moves (v44). This view counts quantity, so a price rise never reads as "buying more" — but it could
+     then hide in the Spend column. Each week carries the price going in (the last one paid before it), the
+     price coming out, and whether any delivery in it was priced differently from the one before. */
+  let prevP=null;
+  buys.slice().sort((a,b)=>a.date-b.date).forEach(b=>{
+    const o=idx[fmtISO(weekStart(b.date))]; if(!o) return;
+    if(o.pIn===undefined) o.pIn=prevP;
+    if(prevP!=null&&b.price!==prevP) o.moved=true;
+    o.pOut=b.price; prevP=b.price;
+  });
+  weeks.forEach(o=>{ o.pMove = o.moved ? (o.pIn>0?(o.pOut-o.pIn)/o.pIn:0) : null; });
+  const live=weeks[weeks.length-1];
+  live.soFar=live.income;
+  live.income=forecastPeriod(map,{start:live.start,end:endOfDay(live.end)},today,dowProfile(map,thisWk,DOW_WEEKS)).forecast;
+  /* A week with most of its sales days missing is a hole in the feed, not a quiet week; it would read as a
+     huge rate. Five days lets a week with a public holiday or two through. */
+  const usable=o=>o.income>0&&(o.live||o.days>=5);
+  const done=weeks.slice(0,-1);
+  const recent=done.slice(-WK_RECENT).filter(usable);
+  const sum=(a,f)=>a.reduce((s,o)=>s+f(o),0);
+  const rateOf=a=>{ const inc=sum(a,o=>o.income); return inc>0?sum(a,o=>o.qty)/inc:null; };
+  /* Which weeks set the rate (see the three cases above). ISO dates compare as text. */
+  const B=WK_BASELINE;
+  const inB=o=>!!B&&o.key>=B.from&&fmtISO(o.end)<=B.to;
+  const period=done.filter(inB).filter(usable);
+  const upTo=B?done.filter(o=>fmtISO(o.end)<=B.to).filter(usable):[];
+  let base, mode, swingWk;
+  const boughtIn=period.filter(o=>o.qty>0).length;
+  if(period.length>=WK_BASE_MIN&&boughtIn>=WK_BASE_MIN){ base=period; mode="period"; swingWk=upTo; }
+  else if(upTo.length>=WK_MIN_BASE&&boughtIn>0){ base=upTo; mode="before"; swingWk=upTo; }
+  else { base=done.slice(0,Math.max(0,done.length-WK_RECENT)).filter(usable); mode="rolling"; swingWk=base; }
+  const rate=(mode==="period"||base.length>=WK_MIN_BASE) ? rateOf(base) : null;
+  /* Swing: how far a week normally lands from its own long-run rate. Measured around the long history's
+     rate, not the baseline's, so a baseline set tighter than history doesn't read as extra bounce. */
+  let sd=0;
+  const sRate=rateOf(swingWk);
+  if(rate!=null&&sRate!=null&&swingWk.length) sd=Math.sqrt(sum(swingWk,o=>Math.pow(o.qty-o.income*sRate,2))/swingWk.length);
+  /* Lumpy lines (v46; v47 widened from "before" to every line not on the period's own rate). A case of wine every couple of months is "supported" at 1.3 bottles a week, so every
+     case read as ten bottles over and well past a swing measured on weeks that are mostly zero — red, every
+     time, for buying it the way it has always been bought. For lines not on the period's own rate a week must ALSO
+     be more than was ever bought in any other week up to the end of the baseline period. Same idea as the
+     ▲ on the supplier page (29 Sep: "beyond its own busiest recent week"). */
+  const hist=B?done.filter(o=>fmtISO(o.end)<=B.to):[];
+  const hq=hist.map(o=>o.qty).sort((a,b)=>b-a), max1=hq.length?hq[0]:0, max2=hq.length>1?hq[1]:0;
+  const maxOther=o=>hist.indexOf(o)>=0&&o.qty===max1?max2:max1;
+  weeks.forEach(o=>{
+    o.ok=usable(o);
+    o.rate=o.ok?o.qty/o.income:null;
+    o.expect=rate!=null&&o.ok?o.income*rate:null;
+    o.diff=o.expect>0?(o.qty-o.expect)/o.expect:null;
+    o.hot=o.expect!=null&&o.qty-o.expect>Math.max(WK_HOT*o.expect,2*sd)&&o.qty-o.expect>0
+          &&(mode==="period"||o.qty>maxOther(o));
+  });
+  let rec=null;
+  if(recent.length){
+    const q=sum(recent,o=>o.qty), inc=sum(recent,o=>o.income);
+    rec={n:recent.length,qty:q,income:inc,spend:sum(recent,o=>o.spend),rate:inc>0?q/inc:null,from:recent[0].start,to:recent[recent.length-1].end,diff:null,status:"",band:WK_HIGH,
+         /* how many of these weeks ARE the baseline — while they overlap, the verdict is partly measuring itself */
+         inBase:mode==="period"?recent.filter(inB).length:0};
+    if(rate!=null&&inc>0){
+      const exp=inc*rate, swing=exp>0?sd*Math.sqrt(recent.length)/exp:0;
+      rec.expect=exp; rec.diff=exp>0?(q-exp)/exp:null; rec.band=Math.max(WK_HIGH,1.5*swing);
+      if(rec.diff!=null)
+        rec.status = rec.diff>Math.max(WK_HOT,3*swing) ? "hot" : rec.diff>Math.max(WK_HIGH,1.5*swing) ? "high"
+                   : rec.diff<-Math.max(WK_HIGH,1.5*swing) ? "low" : "ok";
+    }
+  }
+  const skipped=mode==="rolling"&&!!B&&hist.some(o=>o.qty>0);
+  return {weeks,live,rate,sd,rec,hist,skipped,base:base.length?{n:base.length,from:base[0].start,to:base[base.length-1].end,mode}:null};
+}
+/* Quantity per $10k of income. Three significant figures whatever the item: bacon is 5.05, saffron 0.0031. */
+const per10k=r=>{ if(r==null) return "—"; const v=r*1e4; return v>=100?String(Math.round(v)):v>=10?v.toFixed(1):v>=1?v.toFixed(2):String(+v.toPrecision(2)); };
+const qn=v=>String(Math.round(v*10)/10);
+const pctS=d=>{ const r=Math.round(d*100); return (r>0?"+":"")+r+"%"; };
+const dmy=d=>d.getDate()+"/"+(d.getMonth()+1);
+/* Over or under in the item's own unit — "20 EACH over" is something to act on; "5.6 per $10k" is not. */
+const overWords=(d,unit)=>Math.abs(d)<0.05?"in line":qn(Math.abs(d))+(unit?" "+esc(unit):"")+(d>0?" over":" under");
+const overDollars=(d,price)=>price>0&&Math.abs(d*price)>=1?` · about ${money0(Math.abs(d*price))}`:"";
+function wkRead(i){
+  const el=document.getElementById("wkread"); if(!el||!PH_W) return;
+  const o=PH_W.rows[i]; if(!o) return;
+  document.querySelectorAll(".wkc-plot .c").forEach((c,j)=>c.classList.toggle("sel",j===i));
+  el.innerHTML=`<b>Week of ${fmtD(o.start)}${o.live?" (so far)":""}</b> — bought <b>${qn(o.qty)} ${esc(PH_W.unit)}</b>`
+    +(o.ok?` · income ${money0(o.income)}${o.live?" forecast":""}${o.vsNormal!=null?`, ${busyWords(o.vsNormal)},`:""}`:" · no income recorded")
+    +(o.expect!=null?` supports ${qn(o.expect)}${shouldDollars(o)}`+(o.live&&o.qty<=o.expect?"":` · <span class="${o.hot?"up":""}">${overWords(o.qty-o.expect,PH_W.unit)} (${pctS(o.diff)})</span>`):"")
+    +(o.qty?(o.pMove!=null&&o.pIn>0&&o.pOut!==o.pIn?` · price <span class="${o.pOut>o.pIn?"up":"down"}">${money(o.pIn)} → ${money(o.pOut)}</span>`
+        :` · ${money(o.spend/o.qty)} each`+(o.pMove!=null?" (price moved and came back)":"")):"");
+}
+/* WHAT THE WEEK SHOULD HAVE BEEN (v51, Adrian 6 Dec 2026). "The baseline is helpful, but it should show in
+   addition how much they should've spent based on the weekly forecast. So if we're having a particularly busy
+   week, the contrast is shown; inversely, if the week has fallen softer than expected, it will be apparent what
+   the correct order should've been too."
+
+   A rate per $10k is not an order. So every week now carries the order it works out to — its income × the
+   rate, in the item's unit and in dollars at the price paid that week (or the last one paid going into it) —
+   and how that week's income compares with a NORMAL week: each weekday's average over the DOW_WEEKS weeks
+   before it, which is exactly what the header's forecast expects of a week on its Monday. This week moves
+   with the forecast as the days land, so by Thursday of a soft week the figure has already come down. */
+const busyWords=v=>Math.abs(v)<0.02?"about a normal week":`${Math.round(Math.abs(v)*100)}% ${v>0?"busier":"softer"} than a normal week`;
+const shouldDollars=o=>o.expect!=null&&o.pUse>0&&o.expect*o.pUse>=1?` (about ${money0(o.expect*o.pUse)})`:"";
+function phWeekly(p){
+  const W=weeklyUsage(p.key);
+  const unit=p.unit||"";
+  if(!W) return `<div class="note">Nothing bought yet.</div>`;
+  { const map=dailySales(SALES); let lp=null;
+    W.weeks.forEach(o=>{
+      o.normal=dowProfile(map,o.start,DOW_WEEKS).reduce((a,v)=>a+v,0);
+      o.vsNormal=o.ok&&o.normal>0?o.income/o.normal-1:null;
+      o.pUse=o.qty?o.spend/o.qty:lp; if(o.buys.length) lp=o.buys[0].price;
+    }); }
+  const rows=W.weeks.slice(-WK_SHOW), n=rows.length, L=W.live, R=W.rec;
+  const mode=W.base?W.base.mode:"rolling", bWord=mode==="rolling"?"usual":"baseline";
+  PH_W={rows,unit};
+  const top=Math.max(1,...rows.map(o=>Math.max(o.qty,o.expect||0)))*1.06;
+  const y=v=>(100-v/top*100).toFixed(2), x=i=>((i+0.5)/n*100).toFixed(2);
+  const pts=rows.map((o,i)=>o.expect!=null?x(i)+","+y(o.expect):null);
+  const solid=pts.slice(0,-1).filter(Boolean).join(" ");
+  const lastDone=pts.slice(0,-1).filter(Boolean).pop(), livePt=pts[n-1];
+  const liveOver=L.expect!=null&&L.qty>L.expect;
+  /* This week is a PROGRESS bar: filled to what has been bought, with a tick where forecast income says the
+     week should end. Mid-week it is meant to be short of the tick. */
+  const pTop=L.expect!=null?Math.max(L.expect*1.6,L.qty*1.05):1;
+  const pbar=L.expect!=null?`<div class="pbar" title="Filled: bought so far. Tick: what forecast income supports."><i class="${L.hot?"hot":""}" style="width:${Math.min(100,L.qty/pTop*100).toFixed(1)}%"></i><b style="left:${(L.expect/pTop*100).toFixed(1)}%"></b></div>`:"";
+  /* The last 4 weeks are a VERDICT bar: usual in the middle, marker left for under and right for over, the
+     shaded stretch being how far this item normally strays over 4 weeks. */
+  let ubar="", verdict="";
+  if(R&&R.diff!=null){
+    const span=Math.max(0.5,R.band*1.6), pos=Math.max(2,Math.min(98,50+R.diff/span*50)), half=Math.min(50,R.band/span*50);
+    ubar=`<div class="ubar" title="Middle: the ${bWord} rate. Shaded: this item's normal swing over ${R.n} weeks."><span style="left:${(50-half).toFixed(1)}%;width:${(2*half).toFixed(1)}%"></span><em></em><b class="${R.status==="hot"?"hot":R.status==="high"?"warn":""}" style="left:${pos.toFixed(1)}%"></b></div>
+      <div class="ubar-x"><span>under</span><span>${bWord}</span><span>over</span></div>`;
+    const d=R.qty-R.expect;
+    verdict=`<b class="${R.status==="hot"?"up":""}"${R.status==="high"?` style="color:var(--amber)"`:""}>${overWords(d,unit)}</b>${Math.abs(d)<0.05?" with":""} what income supported${overDollars(d,R.qty?R.spend/R.qty:p.price)} · ${
+      R.status==="hot"?"well ahead of income":R.status==="high"?"running ahead":R.status==="low"?`buying less than ${mode==="rolling"?"usual":"the baseline"}`:"within its normal swing"}`;
+    /* While these weeks are the baseline weeks, "in line" is true by definition — say so rather than imply a pass. */
+    if(R.inBase>=R.n) verdict=`These ${R.n} weeks are the baseline, so they match it by definition`;
+    else if(R.inBase>0) verdict+=` · ${R.inBase} of these weeks are in the baseline`;
+  }
+  /* LOUDER (v52, Adrian 6 Dec 2026: "The recommendation is there but should be LOUDER" — it was a bold line in
+     the Baseline tile's small print). It is the one figure on this page to act on, so it leads the card, in
+     the largest type on it: the order, then where buying stands against it, then why it differs from normal. */
+  const dPrice=L.qty?L.spend/L.qty:(L.pUse||p.price), gapQ=L.expect!=null?L.qty-L.expect:0;
+  const should=W.rate!=null&&L.expect!=null?`<div class="should" id="wkshould">
+    <div class="k">This week's order should be</div>
+    <div class="v">${qn(L.expect)} ${esc(unit)}${shouldDollars(L)?` <span>${shouldDollars(L).replace(" (","").replace(")","")}</span>`:""}</div>
+    <div class="now">${!(L.qty>0)?`Nothing bought yet this week — ${qn(L.expect)} ${esc(unit)} to go.`
+      :Math.abs(gapQ)<0.05?`${qn(L.qty)} bought so far — bang on.`
+      :gapQ>0?`${qn(L.qty)} bought so far — <span class="ov">${qn(gapQ)} ${esc(unit)} over${overDollars(gapQ,dPrice).replace(" · ",", ")}</span>.`
+      :`${qn(L.qty)} bought so far — ${qn(-gapQ)} ${esc(unit)} to go${overDollars(gapQ,dPrice).replace(" · ",", ")}.`}</div>
+    <div class="sub">${L.vsNormal==null?`${money0(L.income)} forecast × the ${bWord} rate.`
+      :Math.abs(L.vsNormal)<0.02?`${money0(L.income)} forecast, about a normal week.`
+      :`${money0(L.income)} forecast is <b class="${L.vsNormal>0?"bz":"sf"}">${busyWords(L.vsNormal)}</b> (${money0(L.normal)}), which would be ${qn(W.rate*L.normal)} — so <b class="${L.vsNormal>0?"bz":"sf"}">${qn(Math.abs(L.expect-W.rate*L.normal))} ${esc(unit)} ${L.vsNormal>0?"more":"less"} than normal</b>.`}</div>
+  </div>`:"";
+  const tiles=should+`<div class="grid3" style="margin-bottom:8px">
+    <div class="tile${L.hot?" over":""}" style="padding:9px 12px">
+      <div class="k">This week so far</div>
+      <div class="v" style="font-size:20px">${qn(L.qty)} ${esc(unit)}</div>
+      <div class="sub">${L.expect!=null?(liveOver?`<b class="${L.hot?"up":""}">${overWords(L.qty-L.expect,unit)}</b> the ${qn(L.expect)} that forecast income (${money0(L.income)}) supports${overDollars(L.qty-L.expect,L.qty?L.spend/L.qty:p.price)}`
+          :`of about ${qn(L.expect)} that forecast income (${money0(L.income)}) supports`)+pbar
+        :`${L.buys.length} delivery(s) · ${money0(L.spend)}`}</div>
+    </div>
+    <div class="tile${R&&R.status==="hot"?" over":R&&R.status==="high"?" amber":""}" style="padding:9px 12px">
+      <div class="k">Last ${R?R.n:WK_RECENT} full weeks</div>
+      <div class="v" style="font-size:20px">${R?qn(R.qty/R.n)+" "+esc(unit)+" a week":"—"}</div>
+      <div class="sub">${R?(verdict?verdict+ubar+`<span style="color:#999">${qn(R.qty)} bought against ${qn(R.expect)} supported · ${per10k(R.rate)} per $10k, ${bWord} ${per10k(W.rate)}</span>`
+          :`${qn(R.qty)} bought · ${R.rate!=null?per10k(R.rate)+" per $10k income":"no income recorded"}`):"No full week yet."}</div>
+    </div>
+    <div class="tile" style="padding:9px 12px">
+      <div class="k">${W.rate==null||mode==="rolling"?"Usual rate":mode==="period"?"Baseline — "+esc(WK_BASELINE.label):"Baseline rate"}</div>
+      <div class="v" style="font-size:20px">${W.rate!=null?per10k(W.rate)+" per $10k":"—"}</div>
+      <div class="sub">${W.rate!=null?(
+          mode==="period"?`Everything bought ÷ all income over the ${W.base.n} weeks ${fmtD(W.base.from)} to ${fmtD(W.base.to)}. Every week is measured against this.`
+          :mode==="before"?`Bought too rarely in ${esc(WK_BASELINE.label)} to set a rate from that month, so this is everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks).`
+          :`${W.skipped?`Nothing was bought in ${esc(WK_BASELINE.label)}, so it has no baseline — this is its running usual instead. `:""}Everything bought ÷ all income, ${fmtD(W.base.from)} to ${fmtD(W.base.to)} (${W.base.n} weeks). The last ${WK_RECENT} weeks are kept out, so a jump can't lift its own benchmark.`)
+        :`${W.skipped?`Nothing was bought in ${esc(WK_BASELINE.label)}, so it has no baseline. `:""}Needs ${WK_MIN_BASE} full weeks of buying older than the last ${WK_RECENT} before there is a usual to measure against.`}</div>
+    </div>
+  </div>`;
+  const step=n>20?4:n>10?2:1;
+  const chart=`<div class="wkc-plot" onmouseleave="wkRead(${n-1})">
+      ${rows.map((o,i)=>`<div class="c${o.hot?" hot":""}${o.live?" live":""}" onmouseenter="wkRead(${i})" onclick="wkRead(${i})"><i style="height:${(o.qty/top*100).toFixed(2)}%"></i></div>`).join("")}
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        ${solid?`<polyline points="${solid}" fill="none" stroke="#111" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`:""}
+        ${lastDone&&livePt?`<polyline points="${lastDone} ${livePt}" fill="none" stroke="#111" stroke-width="2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>`:""}
+      </svg>
+    </div>
+    ${rows.some(o=>o.pMove!=null)?`<div class="wkc-p">${rows.map(o=>`<span>${o.pMove==null?"":`<b class="${o.pMove>0?"up":o.pMove<0?"down":""}" title="Price ${o.pMove>0?"rose":o.pMove<0?"fell":"moved and came back"} this week">${o.pMove>0?"▲":o.pMove<0?"▼":"◆"}</b>`}</span>`).join("")}</div>`:""}
+    <div class="wkc-x">${rows.map((o,i)=>`<span>${(n-1-i)%step===0?`<b>${dmy(o.start)}</b>`:""}</span>`).join("")}</div>
+    <div class="wkc-read" id="wkread"></div>
+    <div style="display:flex;gap:4px 14px;flex-wrap:wrap;font-size:11px;color:var(--dim);margin:4px 0 10px">
+      <span><i class="wkc-key" style="background:#c4c4bf"></i>bought that week (${esc(unit)})</span>
+      ${W.rate!=null?`<span><i class="wkc-key" style="background:#111;height:2px;width:14px;vertical-align:3px"></i>what that week's income supports at the ${bWord} rate</span>
+      <span><i class="wkc-key" style="background:var(--red)"></i>well over, beyond its normal swing</span>`:""}
+      <span><i class="wkc-key" style="background:repeating-linear-gradient(45deg,#b9b9b4 0 2px,#e4e4df 2px 4px)"></i>this week so far, against forecast income</span>
+      ${rows.some(o=>o.pMove!=null)?`<span><b class="up" style="font-size:9px">▲</b> <b class="down" style="font-size:9px">▼</b> unit price rose or fell that week</span>`:""}
+    </div>`;
+  const table=`<table><thead><tr><th>Week of</th><th class="num">Bought</th><th class="num" title="That week's income × the ${bWord} rate: the order the week called for">Should be</th><th class="num">Avg price</th><th class="num hide-sm">Spend</th><th class="num hide-sm">Income</th>
+      <th class="num hide-sm">Per $10k</th><th class="num"><span class="hide-sm">Over / under</span><span class="show-sm">+ / −</span></th></tr></thead>
+    <tbody>${W.weeks.slice().reverse().map(o=>{
+      const open=PH_OPEN===o.key;
+      const dq=o.expect!=null?o.qty-o.expect:0;
+      const vs=o.diff==null||(o.live&&o.qty<=o.expect)?"—":`<span class="${o.hot?"up":""}">${Math.abs(dq)<0.05?"0":(dq>0?"+":"−")+qn(Math.abs(dq))}<span class="hide-sm" style="color:var(--dim);font-weight:400"> (${pctS(o.diff)})</span></span>`;
+      const pr=!o.qty?"—":o.pMove!=null&&o.pIn>0&&o.pOut!==o.pIn?`<span class="${o.pOut>o.pIn?"up":"down"}" title="Was ${money(o.pIn)} going into this week">${o.pOut>o.pIn?"▲":"▼"} ${money(o.spend/o.qty)}</span>`
+        :money(o.spend/o.qty)+(o.pMove!=null?` <span title="The price moved and came back within the week" style="color:var(--dim)">◆</span>`:"");
+      return `<tr class="click" onclick="togglePhWeek('${o.key}')" title="Show this week's deliveries">
+          <td><span class="hide-sm">${fmtD(o.start)}</span><span class="show-sm">${dmy(o.start)}</span>${o.live?` <span class="pill">so far</span>`:""}</td>
+          <td class="num"><b>${qn(o.qty)}</b></td>
+          <td class="num" style="color:var(--dim)"${o.expect!=null?` title="${money0(o.income)}${o.live?" forecast":""} × the ${bWord} rate${shouldDollars(o)}"`:""}>${o.expect!=null?qn(o.expect)+`<span class="hide-sm" style="font-size:11px">${shouldDollars(o).replace(" (about "," · ").replace(")","")}</span>`:"—"}</td>
+          <td class="num">${pr}</td>
+          <td class="num hide-sm">${o.spend?money0(o.spend):"—"}</td>
+          <td class="num hide-sm"${o.vsNormal!=null?` title="${busyWords(o.vsNormal)} (${money0(o.normal)})"`:""}>${o.ok?money0(o.income)+(o.live?` <span style="color:var(--dim);font-size:11px">fcst</span>`:"")+(o.vsNormal!=null&&Math.abs(o.vsNormal)>=0.02?` <span style="font-size:11px;color:var(${o.vsNormal>0?"--green":"--amber"})">${pctS(o.vsNormal)}</span>`:""):"—"}</td>
+          <td class="num hide-sm">${o.live?"—":per10k(o.rate)}</td>
+          <td class="num">${vs}</td></tr>`
+        +(open?`<tr class="wkopen"><td colspan="8">${o.buys.length?o.buys.map(b=>`${fmtD(b.date)} · <b>${b.qty}</b> at ${money(b.price)} · ${money(b.total)} · <span style="font-family:var(--mono);font-size:11px">${
+            b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF" onclick="event.stopPropagation()">${esc(b.number)} ↗</a>`:esc(b.number)}</span>`).join("<br>")
+            :"Nothing delivered this week."}${o.live?`<br><span style="color:var(--dim)">Income so far ${money0(o.soFar)} of a forecast ${money0(o.income)}.</span>`:""}</td></tr>`:"");
+    }).join("")}</tbody></table>
+    <div class="note">Income is ${LEDGER_VENUES.length>1?esc(LEDGER_VENUES.map(vShort).join(" and "))+" together":esc(vShort(LEDGER_VENUES[0]))}. A week's buying is not
+      a week's use — Friday's delivery feeds the following week — so a tall bar after a short one is timing; go by the
+      ${WK_RECENT}-week figure. A week is only marked red when it is more than ${Math.round(WK_HOT*100)}% over and beyond this item's own normal
+      week-to-week swing. <b>Should be</b> is that week's income × the ${bWord} rate — the order the week actually called for, so a busy week
+      asks for more and a soft one for less; the % beside Income is that week against a normal one (each weekday's average
+      over the ${DOW_WEEKS} weeks before it). Over / under is bought less Should be, in ${esc(unit||"units")}. Avg price is what
+      was paid per ${esc(unit||"unit")} that week; ▲ ▼ mark a week the unit price changed. Tap a week for its deliveries and invoices.</div>`;
+  setTimeout(()=>wkRead(n-1),0);
+  return tiles+chart+table;
+}
+
 /* Unit price history: the movement over time, not just the latest figure. */
 function renderPriceHistory(key){
   const m=rangeModel();
@@ -2407,7 +3710,10 @@ function renderPriceHistory(key){
   document.getElementById("app").innerHTML=`${summaryBar(m)}
     <a class="back" onclick="go('rsup::'+encodeURIComponent('${esc(p.supplier)}'))">${esc(p.supplier)} products</a>
     <div class="card">
-      <div class="label">Unit price history</div>
+      <div class="label" style="display:flex;justify-content:space-between;align-items:center;gap:6px 10px;flex-wrap:wrap">${PH_VIEW==="week"?"Buying by week, against income":"Unit price history"}
+        <span style="display:flex;gap:5px;text-transform:none;letter-spacing:0">
+          <span class="chip sm ${PH_VIEW==="week"?"on":""}" onclick="setPhView('week')">By week</span>
+          <span class="chip sm ${PH_VIEW==="week"?"":"on"}" onclick="setPhView('delivery')">By delivery</span></span></div>
       <div style="font-size:16px;font-weight:700">${esc(p.desc)}</div>
       <div style="font-size:12px;color:var(--dim);margin-bottom:10px">${esc(p.supplier)} · ${esc(p.cat)} ·
         ${esc(p.unit||"")} ${p.code?"· "+esc(p.code):""}</div>
@@ -2415,7 +3721,7 @@ function renderPriceHistory(key){
         <span class="${move>0?"up":move<0?"down":""}">${move>0?"+":""}${Math.round(move*10)/10}% since ${fmtD(first.date)}</span>
         · bought ${p.buys.length}×
         ${p.variants.length>1?`<br><span style="color:var(--dim)">Merged names: ${esc(p.variants.join(" / "))}</span>`:""}</div>
-      <div class="grid2" style="gap:8px;margin-bottom:8px">
+      ${PH_VIEW==="week"?phWeekly(p):`<div class="grid2" style="gap:8px;margin-bottom:8px">
         <div class="tile" style="padding:9px 12px">
           <div class="k">Bought — last 90 days</div>
           <div class="v" style="font-size:20px">${Math.round(qty90*100)/100} ${esc(p.unit||"")}</div>
@@ -2446,7 +3752,7 @@ function renderPriceHistory(key){
         return `<tr><td>${fmtD(b.date)}</td><td class="num">${b.qty}</td><td class="num">${money(b.price)}</td>
           <td class="num">${ch!=null?`<span class="${ch>0?"up":"down"}">${ch>0?"+":""}${Math.round(ch*10)/10}%</span>`:"—"}</td>
           <td class="num">${money(b.total)}</td>
-          <td class="hide-sm" style="font-family:var(--mono);font-size:11px">${b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF">${esc(b.number)} ↗</a>`:esc(b.number)}</td></tr>`;}).join("")}</tbody></table>
+          <td class="hide-sm" style="font-family:var(--mono);font-size:11px">${b.pdf?`<a href="${esc(b.pdf)}" target="_blank" rel="noopener" style="color:var(--red);text-decoration:underline" title="Open the invoice PDF">${esc(b.number)} ↗</a>`:esc(b.number)}</td></tr>`;}).join("")}</tbody></table>`}
     </div>`;
 }
 
@@ -3190,6 +4496,19 @@ function renderHelp(){
       sales view. ${B(3)}<b>Order</b> — the ordering tool, if you use it. ${B(4)}<b>Admin</b> — supplier settings. ${B(5)}<b>?</b> — this page.
       The <b>Glenorchy HQ</b> logo is the front page: suppliers by spend. <b>↻</b> reloads the numbers.</p>
 
+    <h2>Hunter 🕵️ / 🚨</h2>
+    <p><b>Hunter</b> sits next to the name at the top and keeps an eye on this week for you. <b>Hunter 🕵️</b> means the week is
+      on track for 30%. <b>Hunter 🚨</b>, in red, means the week is projected over — tap it to see who's carrying it and what to do.
+      It checks this week whatever dates you're looking at.</p>
+    <p>Tap <b>Hunter</b> to switch the page between the usual view and the budget view, for you
+      only — it is remembered on this device. In the budget view spend is forecast the same way income is, every supplier
+      has a <b>Budget/wk</b> (its share of our spend × 30% of the week's income), an amber pill shows any supplier running ahead
+      of budget for the day, and each supplier page opens with <b>Against budget</b> — what made the gap, line by line.</p>
+    <p>In the current week, the bottom of the supplier list (and of each group) says <b>why</b> the week is over or under: who is
+      carrying it, anything out of the ordinary so far — an invoice on a day that supplier doesn't normally deliver, a delivery well
+      above their usual, an invoice dated ahead, takings off a normal start — and, if it's over, what to take off the orders still
+      to come to land on 30% by Sunday. Cuts come off suppliers already over their own budget first, never more than 40% of an order.</p>
+
     <h2>The date range</h2>
     <img src="help/range-bar.png" alt="The range bar">
     <p>The grey bar sits at the top of the front page, Reports and every supplier page, and <b>everything below it
@@ -3205,19 +4524,35 @@ function renderHelp(){
 
     <h2>The four boxes at the top</h2>
     <img src="help/header-week.png" alt="The header in the current week">
-    <p>In the <b>current week</b> this is the countdown against the 30% target: what has been spent, what is left to
+${BV?`    <p>In the <b>current week</b> this is the countdown against the 30% target: what has been spent, the headroom left
+      once the usual orders for the rest of the week are counted, income so far with a forecast for the rest of the week,
+      and where COGS is projected to land. Spend is forecast the same way income is — the rest of the week is assumed to
+      bring each supplier's usual deliveries — so the COGS % is a real projection on Monday, not a low number that climbs
+      all week. If <b>Headroom</b> goes red we are on track to be over for the week. <b>catch-up</b> folds this month's over- or under-spend so
+      far into the week's envelope — use it after a heavy week to see what you have to claw back.
+      <b>Tap the Headroom tile</b> for what is behind the number: which products were bought over or under what
+      income supports, price changes, and the rest, each as a total, adding up to the figure on the tile.</p>`:`    <p>In the <b>current week</b> this is the countdown against the 30% target: what has been spent, what is left to
       spend, income so far with a forecast for the rest of the week, and where COGS is projected to land. If
       <b>Left to spend</b> goes red we are over for the week. <b>catch-up</b> folds this month's over- or under-spend so
-      far into the week's envelope — use it after a heavy week to see what you have to claw back.</p>
+      far into the week's envelope — use it after a heavy week to see what you have to claw back.
+      <b>Tap the Left to spend tile</b> for what is behind the number: which products were bought over or under what
+      income supports, price changes, and the rest, each as a total, adding up to the figure on the tile.</p>`}
     <img src="help/header-month.png" alt="The header for a month">
     <p>For <b>any other range</b> there is no forecast, just the books: what was spent, the <b>tally</b> against 30% of
-      income (green is under, red is over — the amount to claw back next period), income, and the actual COGS %.</p>
+      income (green is under, red is over — the amount to claw back next period), income, and the actual COGS %.
+      The tally tile taps open the same way.</p>
 
     <h2>Front page — suppliers by spend</h2>
     <img src="help/front-page.png" alt="Suppliers by spend">
-    <p>Every supplier we bought from in the range, biggest first. <b>Usual/wk</b> is what we normally spend on them
+${BV?`    <p>Every supplier we bought from in the range, biggest first. <b>Budget/wk</b> is what that supplier can have this
+      week: its share of our spend over the last 12 weeks, times 30% of the week's income. It goes up and down with income,
+      not with what we got used to spending. The bar shows spend against budget, and the tick is where spend would normally
+      be by today. A red pill means that supplier is running ahead of its budget for the day. Nothing goes green until the
+      week is over — then a ✓ means it came in under budget. Tap any supplier for <b>Against budget</b>: what made the gap,
+      line by line — normal pace, a busy week, prices, quantities, new items — so the conversation starts from the same facts. Tap a
+      column heading to sort, tap a supplier to open it.</p>`:`    <p>Every supplier we bought from in the range, biggest first. <b>Usual/wk</b> is what we normally spend on them
       per week (the four full weeks before); a red ▲ means this range is more than 10% over that, green ▼ under. Tap a
-      column heading to sort, tap a supplier to open it.</p>
+      column heading to sort, tap a supplier to open it.</p>`}
 
     <h2>Finding the wastage</h2>
     <ol>
@@ -3235,19 +4570,36 @@ function renderHelp(){
     <p><b>Top 10 purchased</b>: what the money went on. The arrow after the quantity compares with what we usually buy
       of it (hover for the figure); the arrow after the price is a price change against what we were paying before
       the range. <b>Top 10 sold</b>: by revenue or by units, with units per trading day and the same arrow against the
-      usual. <b>Price creep</b>, further down, is which price rises are actually costing money, in dollars — the top
-      row is the phone call worth making.</p>
+      usual. <b>Top 10 over baseline</b>: the products we have bought more of than the range's income
+      supports. Red means well over and beyond that product's normal week-to-week swing, and those come first,
+      biggest dollars at the top; the rest is usually delivery timing. Tap a column heading to sort by it — <b>$ over</b>
+      is the straight money view. Tap one for its weeks. <b>Price creep</b>, further down, is which price rises
+      are actually costing money, in dollars — the top row is the phone call worth making.</p>
 
     <h2>A supplier's page</h2>
     <img src="help/supplier.png" alt="A supplier page">
     <p>Tap any supplier on the front page. A weekly or monthly statement to reconcile against theirs, every product we
       bought from them in the range with its price and any change, and the invoices themselves — tap one to see its
       lines. All for the range in the bar.</p>
+    <p>The line under the total says how far over or under usual the supplier is and names the products driving it.
+      Tap <b>break it down</b> for all of them: bought more than usual, not in the usual weeks at all, bought less,
+      and usually bought but not this time — four totals that add up to the figure, each with its list.</p>
     <p><b>When a supplier is ▲ on the front page</b>, this page says why. The line above the products is how far over
       usual the spend is so far, against the same days of the last 4 weeks, and the products doing it. A red <b>▲</b> after
       Qty means we have <i>already</i> bought more of it than in a whole normal week — an early delivery of the usual amount
       doesn't count, and nothing reads ▼ until the week is over. A change on the price tells you it was <i>dearer</i>;
       <b>new</b> is something we had not bought from them before.</p>
+
+    <h2>A product's page</h2>
+    <p>Tap any product. <b>By week</b> is whether we are buying more of it than trade justifies: a bar for what was bought
+      each week (the <b>Should be</b> column: the order that week called for — more in a busy week, less in a soft one —
+      and the black panel at the top says what this week's order should be at the current forecast, where buying stands against it, and how the week compares with a normal one), and a line for what that week's income supports at the product's baseline rate (everything bought ÷ all
+      income across ${esc(WK_BASELINE.label)}; a product bought too rarely that month uses its whole history up to the end
+      of it, and one not bought at all that month has no baseline). The baseline stays put, so buying more for a few weeks can't raise its own benchmark. Bars riding above the line week after
+      week is the signal; one tall bar after a short one is delivery timing. Tap a week for its deliveries and invoices.
+      The tiles say it in units and dollars: how far over or under the last 4 weeks ran, and where this week stands against
+      its forecast. A red ▲ under a bar is a week the unit price rose.
+      <b>By delivery</b> is every delivery with its unit price, for when the question is what it cost rather than how much.</p>
 
     <h2>Questions</h2>
     <p>Anything confusing, or anything you want that is not here — tell Adrian. The page changes every week or so and
