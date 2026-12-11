@@ -68,6 +68,7 @@
   <button onclick="loadAll()">↻ refresh</button>
   <a class="hbtn" onclick="go('r')" style="cursor:pointer">Reports</a>
   <a class="hbtn" onclick="go('oo')" style="cursor:pointer" title="Deliveries well above what that venue usually takes of an item">Over-ordering</a>
+  <a class="hbtn" onclick="go('stock')" style="cursor:pointer" title="Drinks bought against drinks sold, per site, with a suggested order">Stock</a>
   <a class="hbtn" onclick="go('rec')" style="cursor:pointer" title="Cross-check staff-entered invoices against the pipeline">Reconcile</a>
   <a class="hbtn" id="aibtn" onclick="analyseScreen()" style="cursor:pointer">✨ Analyse</a>
 </header>
@@ -76,7 +77,7 @@
 
 <script>
 /* ================= CONFIG ================= */
-const BUILD_ID = "build-221800"; console.log("Supplier Explorer " + BUILD_ID);
+const BUILD_ID = "build-111200"; console.log("Supplier Explorer " + BUILD_ID);
 /* The header badge is filled from BUILD_ID, never typed twice. It used to be a second
    hardcoded copy of this string and silently fell six builds behind, which made a paste that
    had landed indistinguishable from one that had not. */
@@ -1960,6 +1961,7 @@ function route(){
   if(view==="r") return renderReports();
   if(view==="rec") return renderReconcile();
   if(view==="oo") return renderOverOrder();
+  if(view==="stock") return renderStock();
   renderHome();
 }
 window.addEventListener("hashchange",route);
@@ -3330,6 +3332,251 @@ function renderProduct(supplier,id){
           <td class="num"><b>${money(b.price)}</b></td>
         </tr>`).join("")}</tbody></table>
     </div>`;
+}
+
+/* ================= STOCK / ORDER PLANNER (restored 11 Dec 2026) =================
+ * "Single buy, single sell" drinks: a can bought is a can sold. Purchases come from
+ * InvoiceLines (in the supplier's units: cases from Asahi and Juicy Isle, single bottles
+ * from BDD), sales from the POS feed (in units), and the DrinkMap tab in BG Ops Data
+ * joins them with units_per_case.
+ *
+ * First built 10 Aug 2026 (build-053328). The 13 Aug upload replaced the file from an
+ * older copy and the view was lost; this is it back, plus Glenorchy:
+ *   - DrinkMap takes an optional `site` column (Glenorchy, or Cambridge). A row with a site
+ *     applies only there and wins over a row with no site for the same invoice line, because
+ *     the two sites ring the same bottle up under different button names
+ *     ("Pepsi Max 300ml" at Cambridge, "Pepsi Max 300ml D/H" at Glenorchy).
+ *   - pos_item may list several buttons separated by " | "; their sales add up into the
+ *     first name ("Lemonade 300ml D/H | Lemonade 300ml").
+ *   - normDesc folds trailing pack codes ("7G", "06", "17") and a trailing "BTL", so
+ *     "300ML X 24 GLS PEPSI COLA 7G" and "300ML X 24 GLS PEPSI COLA" are one product. A
+ *     trailing number after "X" is the case count and is kept.
+ *   - Purchases before the POS feed starts (SALES_CUTOVER) are left out: with no sales to
+ *     set against them they would read as pure drift.
+ *   - Sales are summed server-side per day, venue and item (SalesFeed rows are per-pull
+ *     CHANGES, so every row counts), and only for items named in DrinkMap.
+ *
+ * STOCK SITE, not venue: Luma draws on Cambridge's stock - same building, one delivery - so
+ * purchases into Cambridge cover sales out of both. Glenorchy is its own site.
+ */
+const STOCK_SITE={
+  "Red Square Cambridge":"Cambridge + Luma", "Luma Kitchen":"Cambridge + Luma",
+  "Red Square Cafe":"Cambridge + Luma",      "Luma":"Cambridge + Luma",
+  "Red Square Glenorchy":"Glenorchy",        "Red Square Cafe Glenorchy":"Glenorchy"
+};
+const STOCK_SITE_KEY={"glenorchy":"Glenorchy","cambridge":"Cambridge + Luma","cambridge + luma":"Cambridge + Luma","luma":"Cambridge + Luma"};
+const STOCK_SITES=["Cambridge + Luma","Glenorchy"];
+const stockSite=v=>STOCK_SITE[String(v||"").trim()]||String(v||"").trim();
+function normDesc(d){
+  let s=String(d||"").toUpperCase()
+    .replace(/(\d)(ML|X)/g,"$1 $2").replace(/(ML|X)(\d)/g,"$1 $2")
+    .replace(/[^A-Z0-9]+/g," ").trim()
+    .replace(/ BTL$/,"");
+  const m=/^(.*?) (\d{1,2}G?)$/.exec(s);
+  if(m && !/ X$/.test(m[1])) s=m[1];
+  return s;
+}
+let DRINKMAP={}, STOCK_ALIAS={}, FEEDITEMS=[], STOCK_STATE="idle", STOCK_ERR="";
+let STOCK_LEAD=7;                 // days of cover the suggested order aims to carry
+function setLead(n){ STOCK_LEAD=n; route(); }
+
+function buildDrinkMap(rows){
+  DRINKMAP={}; STOCK_ALIAS={};
+  (rows||[]).forEach(r=>{
+    const from=String(r.purchase_item||r.purchase||"").trim();
+    const names=String(r.pos_item||r.pos||"").split("|").map(s=>s.trim()).filter(Boolean);
+    const per=+String(r.units_per_case||r.units||"").replace(/[^0-9.]/g,"")||0;
+    if(!from||!names.length||!per) return;
+    const st=STOCK_SITE_KEY[String(r.site||"").trim().toLowerCase()]||"";
+    DRINKMAP[st+"|"+normDesc(from)]={pos:names[0], names:names, per:per, raw:from, site:st};
+  });
+  /* Which till buttons count at each site, and which stock line they feed. A site's own row
+     wins over a shared row that happens to use the same button name. */
+  STOCK_SITES.forEach(s=>STOCK_ALIAS[s]={});
+  Object.values(DRINKMAP).forEach(m=>{
+    (m.site?[m.site]:STOCK_SITES).forEach(s=>m.names.forEach(n=>{
+      const k=n.toLowerCase();
+      if(m.site||!STOCK_ALIAS[s][k]) STOCK_ALIAS[s][k]=m.pos;
+    }));
+  });
+}
+function drinkFor(st,desc){ const k=normDesc(desc); return DRINKMAP[st+"|"+k]||DRINKMAP["|"+k]||null; }
+
+/* Per-item POS sales for the DrinkMap buttons only, summed by gviz per day/venue/item. The
+   names go in the query in batches so the URL stays short. */
+async function fetchFeedItems(){
+  const names=[...new Set(Object.values(DRINKMAP).flatMap(m=>m.names.map(n=>n.toLowerCase())))]
+    .filter(n=>n.indexOf('"')===-1);
+  const out=[];
+  for(let i=0;i<names.length;i+=35){
+    const where=names.slice(i,i+35).map(n=>`lower(F) = "${n}"`).join(" or ");
+    const q=`select B, C, F, sum(G), sum(H) where ${where} group by B, C, F`;
+    const url=`https://docs.google.com/spreadsheets/d/${SALES_SHEET_ID}/gviz/tq?tqx=out:csv&sheet=SalesFeed&tq=${encodeURIComponent(q)}`;
+    const res=await fetch(url);
+    const txt=await res.text();
+    if(!res.ok||/^\s*</.test(txt)||/"status"\s*:\s*"error"/.test(txt)) throw new Error("sales feed not readable");
+    const rows=parseCsv(txt); rows.shift();
+    rows.forEach(r=>{
+      const date=feedDate_(r[0]), item=String(r[2]||"").trim();
+      if(date&&item) out.push({date, venue:String(r[1]||"").trim(), item,
+        qty:+String(r[3]||"").replace(/[^0-9.\-]/g,"")||0, sales:+String(r[4]||"").replace(/[^0-9.\-]/g,"")||0});
+    });
+  }
+  return out;
+}
+
+async function loadStock(){
+  STOCK_STATE="loading"; STOCK_ERR="";
+  try{
+    const rows=await fetchTab("DrinkMap").catch(()=>null);
+    if(rows===null){ STOCK_STATE="nomap"; return; }
+    buildDrinkMap(rows);
+    if(!Object.keys(DRINKMAP).length){ STOCK_STATE="nomap"; return; }
+    FEEDITEMS=await fetchFeedItems();
+    STOCK_STATE="ready";
+  }catch(e){ console.error("stock:",e.message); STOCK_ERR=e.message; STOCK_STATE="feedfail"; }
+}
+function reloadStock(){ STOCK_STATE="idle"; route(); }
+
+/* Date scope from the filter bar. Venue chips pick whole stock SITES: choosing Luma alone
+   still shows Cambridge + Luma, because Luma's sales are drawn from Cambridge's deliveries. */
+function stockInScope(venue,date){
+  const st=stockSite(venue);
+  if(FILTER.venues.length && !FILTER.venues.some(v=>stockSite(v)===st)) return false;
+  if(!date) return false;
+  if(date<new Date(SALES_CUTOVER+"T00:00:00")) return false;
+  const f=fromDate(), t=toDate();
+  if(f&&date<f) return false;
+  if(t&&date>t) return false;
+  return true;
+}
+
+function stockRows(){
+  const bought={}, sold={}, days={};
+  LINES.forEach(l=>{
+    if(!l.date||!l.qty) return;
+    if(!stockInScope(l.venue,l.date)) return;
+    const st=stockSite(l.venue), m=drinkFor(st,l.desc);
+    if(!m) return;
+    const k=st+"|"+m.pos;
+    const o=bought[k]||(bought[k]={units:0,cases:0,spend:0,per:m.per,from:{},last:null});
+    o.units+=l.qty*m.per; o.cases+=l.qty; o.spend+=l.total;
+    o.from[l.desc]=(o.from[l.desc]||0)+l.qty;
+    o.per=m.per;
+    if(!o.last||l.date>o.last) o.last=l.date;
+  });
+  // $0 lines are give-aways, not sales, but they DO leave the fridge - so they count.
+  FEEDITEMS.forEach(r=>{
+    if(!stockInScope(r.venue,r.date)) return;
+    const st=stockSite(r.venue);
+    (days[st]=days[st]||{})[r.date.getTime()]=1;
+    const canon=(STOCK_ALIAS[st]||{})[r.item.toLowerCase()];
+    if(!canon) return;
+    const k=st+"|"+canon;
+    const o=sold[k]||(sold[k]={units:0,rev:0,btn:{}});
+    o.units+=r.qty; o.rev+=r.sales; o.btn[r.item]=(o.btn[r.item]||0)+r.qty;
+  });
+  const keys={}; Object.keys(bought).forEach(k=>keys[k]=1); Object.keys(sold).forEach(k=>keys[k]=1);
+  return Object.keys(keys).map(k=>{
+    const i=k.indexOf("|"), st=k.slice(0,i), item=k.slice(i+1);
+    // Trading days are the site's, not the item's: an item that sold on two days out of
+    // fourteen has a low rate, and dividing by two would hide that.
+    const nDays=Math.max(Object.keys(days[st]||{}).length,1);
+    const b=bought[k]||{units:0,cases:0,spend:0,per:0,from:{},last:null};
+    const sl=sold[k]||{units:0,rev:0,btn:{}};
+    const perDay=sl.units/nDays;
+    /* Case size comes from what was delivered here. With no delivery in the period, only a
+       row written for this site may supply it: a shared row can name a different product
+       (Glenorchy's "Orange juice" is poured from 2L cartons, Cambridge's is a 300ml bottle). */
+    const per=b.per||((Object.values(DRINKMAP).find(m=>m.pos===item&&m.site===st))||{}).per||0;
+    const need=perDay*STOCK_LEAD;
+    return {site:st, item, per, cases:b.cases, bought:b.units, spend:b.spend,
+            sold:sl.units, rev:sl.rev, perDay, drift:b.units-sl.units,
+            cover:perDay>0?b.units/perDay:0, last:b.last, from:Object.keys(b.from), btns:Object.keys(sl.btn),
+            suggest:per?Math.max(0,per===1?Math.ceil(need):Math.round(need/per*10)/10):0, nDays};
+  });
+}
+
+function renderStock(){
+  crumb("Stock");
+  const app=document.getElementById("app");
+  const head=`<div class="label">Stock &mdash; order planner</div>`;
+  if(STOCK_STATE==="idle"){ app.innerHTML=`<div class="card">${head}<p>Loading drinks and till sales&hellip;</p></div>`; loadStock().then(()=>{ if((location.hash||"").replace(/^#/,"").split("::")[0]==="stock") route(); }); return; }
+  if(STOCK_STATE==="loading"){ app.innerHTML=`<div class="card">${head}<p>Loading drinks and till sales&hellip;</p></div>`; return; }
+  if(STOCK_STATE==="nomap"){
+    app.innerHTML=`<div class="card">${head}<p>No <b>DrinkMap</b> tab found in BG Ops Data.</p>
+      <div style="font-size:13px;color:var(--dim)">It needs <code>purchase_item</code> (the invoice description),
+      <code>pos_item</code> (the till button, or several separated by <code>|</code>) and <code>units_per_case</code>.
+      An optional <code>site</code> column (Glenorchy or Cambridge) limits a row to one site.</div></div>`;
+    return;
+  }
+  if(STOCK_STATE==="feedfail"){
+    app.innerHTML=`<div class="card">${head}<div class="err">The POS sales feed could not be read, so every line
+      would show as bought-but-never-sold. ${esc(STOCK_ERR)} <a onclick="reloadStock()" style="cursor:pointer;text-decoration:underline">Try again</a></div></div>`;
+    return;
+  }
+  const rows=stockRows();
+  const nMap=Object.keys(DRINKMAP).length;
+  if(!rows.length){
+    app.innerHTML=`<div class="card">${head}<p>Nothing matched in this period.</p>
+      <div style="font-size:13px;color:var(--dim)">${nMap} invoice line(s) mapped, but no deliveries or till sales
+      fell inside the current filter. Till data starts ${fmtD(new Date(SALES_CUTOVER+"T00:00:00"))}.</div></div>`;
+    return;
+  }
+  const n0=v=>Math.round(v).toLocaleString("en-AU");
+  const sgn=v=>(v>=0?"+":"−")+n0(Math.abs(v));
+  const leadChips=[3,7,14].map(n=>`<span class="chip ${STOCK_LEAD===n?"on":""}" onclick="setLead(${n})">${n} days</span>`).join(" ");
+  const sites=STOCK_SITES.filter(s=>rows.some(r=>r.site===s));
+  let html=`<div class="card">${head}
+    <div style="font-size:13px;color:var(--dim);line-height:1.6"><b>Drift</b> is bought minus sold over the period shown:
+    the <b>change</b> in stock, not the level. Nothing counts the fridge yet, so it is the honest number, and it is
+    enough to see which lines are building up or running down. Deliveries before the till feed started
+    (${fmtD(new Date(SALES_CUTOVER+"T00:00:00"))}) are left out.<br>
+    Grouped by <b>stock site</b>: Cambridge and Luma share one fridge and one delivery, Glenorchy is its own.
+    Order to cover ${leadChips}</div></div>`;
+
+  sites.forEach(st=>{
+    const rs=rows.filter(r=>r.site===st).sort((a,b)=>b.drift-a.drift);
+    const T=k=>rs.reduce((a,r)=>a+r[k],0), dr=T("drift");
+    const noBuy=rs.filter(r=>!r.bought&&r.sold>0).length, noSell=rs.filter(r=>r.bought>0&&!r.sold).length;
+    html+=`<div class="card"><div class="label">${esc(st)} &middot; ${rs[0].nDays} trading days</div>
+      <div class="statgrid">
+        <div class="stat"><div class="v">${n0(T("bought"))}</div><div class="k">Units bought</div></div>
+        <div class="stat"><div class="v">${n0(T("sold"))}</div><div class="k">Units sold</div></div>
+        <div class="stat"><div class="v ${dr>0?"up":(dr<0?"down":"")}">${sgn(dr)}</div><div class="k">Drift &mdash; ${dr>=0?"building up":"running down"}</div></div>
+        <div class="stat"><div class="v">${money(T("spend"))}</div><div class="k">Spend on these lines</div></div>
+      </div>
+      <table style="margin-top:12px"><thead><tr>
+        <th>Product</th><th class="num">Sold</th><th class="num">Per day</th>
+        <th class="num">Bought</th><th class="num">Drift</th>
+        <th class="num">Cover</th><th class="num">Order</th><th class="num hide-sm">Case</th>
+      </tr></thead><tbody>`;
+    rs.forEach(r=>{
+      const driftCls=r.drift>0?"up":(r.drift<0?"down":"");
+      const tip=[r.from.length?"Bought as: "+r.from.join("; "):"", r.btns.length?"Rung up as: "+r.btns.join("; "):""].filter(Boolean).join("\n");
+      const flag=!r.bought&&r.sold>0?' <span class="pill check" title="Sold on the till, but no delivery in this period is mapped to it in DrinkMap">no purchase mapped</span>'
+               :(r.bought>0&&!r.sold?' <span class="pill vol" title="Delivered, but nothing sold under the till name(s) mapped to it">no sales</span>':"");
+      const unit=r.per===1?"btl":"cs";
+      html+=`<tr title="${esc(tip)}">
+        <td><b>${esc(r.item)}</b>${r.from.length>1?` <span class="pill vol">${r.from.length} products</span>`:""}${flag}</td>
+        <td class="num">${n0(r.sold)}</td>
+        <td class="num">${r.perDay.toFixed(1)}</td>
+        <td class="num">${n0(r.bought)}${r.cases&&r.per!==1?` <span style="color:var(--dim)">${Math.round(r.cases*10)/10}cs</span>`:""}</td>
+        <td class="num ${driftCls}">${sgn(r.drift)}</td>
+        <td class="num">${r.sold&&r.bought?Math.round(r.cover)+"d":"&ndash;"}</td>
+        <td class="num"><b>${r.per?(r.suggest?r.suggest+" "+unit:"0"):"?"}</b></td>
+        <td class="num hide-sm" style="color:var(--dim)">${r.per===1?"single":(r.per||"?")}</td></tr>`;
+    });
+    html+=`</tbody></table>
+      <div style="margin-top:10px;font-size:13px;color:var(--dim);line-height:1.6">
+      <b>Order</b> is ${STOCK_LEAD} days of sales at this period's rate &mdash; in cases, or bottles where the supplier
+      bills single bottles. It does <b>not</b> subtract what is already in the fridge, because nothing counts it: read it
+      alongside Drift, and a line with a large positive drift needs less than the figure shown.
+      ${noBuy?`<br><span class="pill check">no purchase mapped</span> ${noBuy} line(s) sold with no delivery mapped to them &mdash; a DrinkMap row is missing, or they were stocked before the period.`:""}
+      ${noSell?`<br><span class="pill vol">no sales</span> ${noSell} line(s) delivered but not sold under the mapped till name.`:""}
+      Hover a row for the invoice lines and till buttons behind it.</div></div>`;
+  });
+  app.innerHTML=html;
 }
 
 /* ================= ORDER BUILDER ================= */
