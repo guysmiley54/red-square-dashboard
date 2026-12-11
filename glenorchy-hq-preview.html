@@ -100,13 +100,20 @@
   @media (max-width:900px){.panels{grid-template-columns:1fr}.draft{position:static}.summary{grid-template-columns:1fr}}
   .show-sm{display:none}
   @media (max-width:600px){.show-sm{display:inline}.hide-sm{display:none}td,th{padding:7px 5px}#filters{position:static}}
-  /* "Crystal Ball 🪩" (was "On track?", renamed 13 Nov 2026 — "it can tell the future") — the budget view switch,
+  /* "Hunter" (was "Crystal Ball 🪩", was "On track?"; renamed 11 Dec 2026 for Steve, after the TV detective) — the budget
+     view switch. Two-tone: 🕵️ when the live week is on track, 🚨 in red with a slow pulse when it is projected over 30%.
      in the pill beside the name (Adrian, 5 Nov 2026). Outlined when off,
      filled when on. On phones the header swipes sideways so every button can be reached. */
   #bvtoggle{font-size:11px;font-weight:700;border:1.5px solid var(--amber);color:#f3b46b;border-radius:99px;padding:3px 10px;
     cursor:pointer;white-space:nowrap;letter-spacing:.02em;background:none;line-height:1.2}
   #bvtoggle:hover{background:rgba(180,83,9,.18)}
   #bvtoggle.on{background:var(--amber);color:#fff}
+  #bvtoggle.hot{border-color:var(--red);color:#ff7a8a}
+  #bvtoggle.hot:hover{background:rgba(200,16,46,.18)}
+  #bvtoggle.hot.on{background:var(--red);color:#fff}
+  #bvtoggle.hot:not(.on){animation:hunterpulse 2.4s ease-in-out infinite}
+  @keyframes hunterpulse{0%,100%{box-shadow:0 0 0 0 rgba(200,16,46,0)}50%{box-shadow:0 0 0 4px rgba(200,16,46,.35)}}
+  @media (prefers-reduced-motion:reduce){ #bvtoggle.hot{animation:none} }
   @media (max-width:760px){ header{overflow-x:auto;-webkit-overflow-scrolling:touch} header>*{flex-shrink:0} #buildtag{display:none} }
   /* Phones: the budget cell stacks — figure, then the pill, then the bar — and the pill drops "ahead of pace",
      so the supplier table fits the screen (5 Nov 2026). */
@@ -177,7 +184,7 @@
 <header>
   <div class="brand" onclick="go('')" style="display:flex;align-items:center;gap:10px;cursor:pointer">
     <div class="sq"></div><h1>Glenorchy HQ</h1>
-    <span id="bvtoggle" role="button" tabindex="0" onclick="event.stopPropagation();toggleBV()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();toggleBV()}" title="Where the week will land against 30% — spend forecast like income, a budget per supplier, and why anyone is ahead">Crystal Ball 🪩</span>
+    <span id="bvtoggle" role="button" tabindex="0" onclick="event.stopPropagation();toggleBV()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();toggleBV()}" title="Where the week will land against 30% — spend forecast like income, a budget per supplier, and why anyone is ahead">Hunter 🕵️</span>
     <span id="buildtag" style="font-size:9px;color:#666"></span></div>
   <div class="tag" id="tagpick"></div>
   <span class="spacer"></span>
@@ -224,7 +231,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="ghq-v34-1300-preview"; console.log("Glenorchy HQ "+BUILD_ID);
+const BUILD_ID="ghq-v35-1900-preview"; console.log("Glenorchy HQ "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -235,7 +242,26 @@ let BV=false;
 try{ BV=localStorage.getItem("ghq_budget_view")==="1"; }catch(e){}
 { const q=new URLSearchParams(location.search).get("budget");
   if(q==="1"||q==="0"){ BV=q==="1"; try{ localStorage.setItem("ghq_budget_view",BV?"1":"0"); }catch(e){} } }
+/* HUNTER (11 Dec 2026). The pill reads the LIVE week — not the range on screen, not last week, and whether the
+   budget view is on or not — so the siren is there when it matters even for someone who never switches it on.
+   Same sum as the headroom tile: projected spend (invoiced + ordered + drafts + usual still to come) against 30%
+   of forecast income, with the catch-up if it is switched on. Anything missing or failing → the quiet one. */
+function hunterHot(today){
+  try{
+    if(typeof INV==="undefined"||!INV||!INV.length||typeof SALES==="undefined"||!SALES||!SALES.length) return null;
+    const now=today||new Date(), s=weekStart(now), e=addD(s,6); e.setHours(23,59,59,999);
+    const m=periodModel({start:s,end:e,kind:"week"},now,{catchup:CATCHUP,proj:true});
+    if(!m||!m.countdown||!m.proj||!(m.sales.forecast>0)) return null;
+    return {over:m.remaining<-0.5,by:-m.remaining};
+  }catch(e){ return null; }
+}
 function paintBV(){ const b=document.getElementById("bvtoggle"); if(!b) return;
+  const h=hunterHot(), hot=!!(h&&h.over);
+  b.textContent=hot?"Hunter 🚨":"Hunter 🕵️";
+  b.classList.toggle("hot",hot);
+  /* No data yet (this runs once before the constants further down exist): leave the title in the markup alone. */
+  if(h) b.title=hot?`Hunter's on the case — this week is projected ${money0(h.by)} over ${TARGET_COGS_PCT}%. Tap for who's carrying it and what to do.`
+    :`This week is on track for ${TARGET_COGS_PCT}% — ${money0(-h.by)} of headroom after the usual orders. Tap for the budget view.`;
   b.classList.toggle("on",BV); b.setAttribute("aria-pressed",BV?"true":"false"); }
 function toggleBV(){ BV=!BV; try{ localStorage.setItem("ghq_budget_view",BV?"1":"0"); }catch(e){} paintBV(); clearCatalogueCache(); renderFilters(); route(); }
 paintBV();
@@ -1037,7 +1063,8 @@ function projectSpend(period,today,open,live){
          their average on the days they did deliver — not diluted by the weeks they didn't;
        - anything else is occasional and not expected; it counts the moment its invoice lands;
        - a day on which an invoice from them has already landed is done — one delivery a day. */
-  const S=n=>{ const k=norm(n); return sup[k]||(sup[k]={name:n,invoiced:0,pending:0,usualWk:0,dayAmt:{},invDay:{}}); };
+  const S=n=>{ const k=norm(n); return sup[k]||(sup[k]={name:n,invoiced:0,pending:0,usualWk:0,dayAmt:{},invDay:{},
+    usualDay:Array(7).fill(0),regular:Array(7).fill(false),seen:Array(7).fill(0)}); };   // new supplier ordered with no history (11 Dec)
   INV.forEach(r=>{
     if(!r.date||!supActive(r.supplier)) return;
     if(r.date>=h0&&r.date<s0){ const o=S(r.supplier), w=Math.floor((+mid(r.date)-+h0)/(7*864e5)), d=(r.date.getDay()+6)%7, k=w+"|"+d;
@@ -1120,7 +1147,7 @@ function periodModel(period,today,opts){
   const allowed=sales.actual*TARGET_COGS_PCT/100;           // books mode: what 30% of income to date allows
   /* Countdown: spend is forecast like income (projectSpend). Headroom is what is left once the
      usual orders still to come are counted, not budget less what has landed so far. */
-  const proj=countdown&&BV?projectSpend(period,now,open,live):null;
+  const proj=countdown&&(BV||opts.proj)?projectSpend(period,now,open,live):null;
   const projected=proj?proj.total:used;
   return {wk:period,period,live,countdown,catchup,sales,cap,open,committed,drafted,used,budget,remaining:budget-projected,
     proj,projected,expected:proj?proj.expected:0,
@@ -1521,6 +1548,7 @@ function booksBar(m){
 
 /* ================= ROUTER ================= */
 function route(){
+  paintBV();                // Hunter's colour follows the live week, so it is checked on every view
   const h=decodeURIComponent(location.hash.slice(1));
   renderFilters();          // the bar belongs to the route, so it is decided here, once
   if(h==="order"){ SUPPLIER=""; return renderOrderHome(); }
@@ -3034,7 +3062,7 @@ function statementCard(name,range){
 
    Usual is the like-for-like window the rest of the page uses (same days of the last AVG_WEEKS weeks,
    or an occasional line's 12-week rate). Only for ranges where Budget/wk applies (under AVG_WEEKS weeks). */
-/* WEEK CHECK (Adrian, 10 Nov 2026). Under the tables when Crystal Ball is on and the range is the live week: why
+/* WEEK CHECK (Adrian, 10 Nov 2026). Under the tables when Hunter is on and the range is the live week: why
    the week is over or under, what's out of the ordinary so far, and what would land it on 30% by Sunday.
    - WHO'S CARRYING IT: each supplier's projected week (invoiced + ordered + their regular days still to come)
      less their budget (share of 12 weeks' spend × 30% of forecast income). Those add, to the dollar, to the
@@ -3157,7 +3185,7 @@ function weekCheckCard(m,group){
         :`<div class="note">Or ${money0(w.need/(TARGET_COGS_PCT/100))} more takings than the forecast. Hit the order targets and the week lands on ${TARGET_COGS_PCT}%.</div>`}`
     :(w.otherGroups?`<div class="note" style="margin-top:12px">${esc(group)} is inside its share. The week's over sits with ${w.otherGroups}.</div>`
       :`<div class="note" style="margin-top:12px"><b>Order to usual.</b> The headroom is the cushion for a quiet weekend or a late invoice, not extra to spend.</div>`);
-  return `<div class="card" id="weekcheck"><div class="label">Crystal Ball 🪩 — ${group?esc(group)+" — ":""}why, and what to do</div>
+  return `<div class="card" id="weekcheck"><div class="label">Hunter — ${group?esc(group)+" — ":""}why, and what to do</div>
     <div style="font-size:15px;margin-bottom:4px">${head}</div>
     <div style="font-size:12px;color:var(--dim)">${sub}</div>
     ${w.top.length?`<div class="label" style="margin-top:14px">Who's carrying it</div>
@@ -4611,8 +4639,11 @@ function renderHelp(){
       sales view. ${B(3)}<b>Order</b> — the ordering tool, if you use it. ${B(4)}<b>Admin</b> — supplier settings. ${B(5)}<b>?</b> — this page.
       The <b>Glenorchy HQ</b> logo is the front page: suppliers by spend. <b>↻</b> reloads the numbers.</p>
 
-    <h2>Crystal Ball 🪩</h2>
-    <p>Tap <b>Crystal Ball 🪩</b> next to the name at the top to switch the page between the usual view and the budget view, for you
+    <h2>Hunter 🕵️ / 🚨</h2>
+    <p><b>Hunter</b> sits next to the name at the top and keeps an eye on this week for you. <b>Hunter 🕵️</b> means the week is
+      on track for 30%. <b>Hunter 🚨</b>, in red, means the week is projected over — tap it to see who's carrying it and what to do.
+      It checks this week whatever dates you're looking at.</p>
+    <p>Tap <b>Hunter</b> to switch the page between the usual view and the budget view, for you
       only — it is remembered on this device. In the budget view spend is forecast the same way income is, every supplier
       has a <b>Budget/wk</b> (its share of our spend × 30% of the week's income), an amber pill shows any supplier running ahead
       of budget for the day, and each supplier page opens with <b>Against budget</b> — what made the gap, line by line.</p>
