@@ -267,3 +267,20 @@ others: commit to the repo, paste into the Apps Script editor, **Deploy → New 
 deployment is shared, so a new version goes live for Cambridge Central at the same moment.
 `doGet` on the `/exec` URL reports `build`; if it does not say `gs-v13-…` the deployment is
 stale.
+
+## 7. Baseline work ported to the preview (ghq-v34, 11 Dec 2026)
+
+`glenorchy-hq-preview.html` now carries everything Cambridge Central's preview gained from v43 to v61
+(6–9 Dec 2026): buying by week against income on the product page, the fixed **November 2026 baseline**
+(2–29 Nov, no lock, products not bought in November have no baseline), Top 10 over baseline (sortable),
+the tappable Left to spend / Tally tile ("why"), the supplier page's over/under-usual breakdown, each week's
+"should be", the month so far in whole weeks, the order allowing for last week, and Reports' 10 to watch.
+The baseline is Glenorchy's own invoices and income — nothing is shared with Cambridge. The By week / By
+delivery choice is stored under `ghq_ph_view` (Cambridge's is `cc_ph_view`). The live `glenorchy-hq.html`
+is untouched.
+
+Ported as a three-way merge of `cambridge-central-preview.html` v42→v61 onto this file: two conflicts (build
+stamp, help image path). Checked by loading both previews in jsdom against the Cambridge tests' fixtures
+(weekly-buying, why-gap, carry-month) with the venues swapped to Glenorchy: every computed figure and every
+rendered page matched Cambridge's apart from the venue names. `tests/test-ghq.js` gives the same 271/40 as
+before the port (its 40 failures predate it). Not checked here: layout in a real browser and phone width.
