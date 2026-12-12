@@ -97,7 +97,9 @@ function cwCount_(supplier, it, ref) {
   var q = it.q, p = it.p, t = it.t, at = Math.abs(t);
   if (Math.abs(q) !== 1 || !(p > 0) || Math.abs(p - at) >= 0.01) return null;
   var last = ref ? ref[cwKey_(supplier, it.c)] : 0;
-  if (!(last > 0) || p <= last * CW.JUMP) return null;
+  // A pair counts: 2 Manna loaves read as "1 @ $8.70" is the same mistake. The exact
+  // whole-number test below is what makes this safe, not the size of the jump.
+  if (!(last > 0) || p < last * 1.9) return null;
   var k = at / last, n = Math.round(k);
   if (n < 2 || Math.abs(k - n) > 0.005 * k) return null;   // must be a whole number of units
   var sign = t < 0 ? -1 : 1;
