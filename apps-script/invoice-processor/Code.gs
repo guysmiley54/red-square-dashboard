@@ -19,6 +19,8 @@
  *
  * ALM / Metcash liquor invoices get their quantities and line totals settled in
  * alm-quantities.gs (normalizeAlm_), which must be in the project alongside this file.
+ * Kilo-priced (catch-weight) lines are checked in catch-weight.gs (normalizeCatchWeight_):
+ * qty must be the delivered weight and unit_price the $/kg, never the line value.
  *
  * OVERHEADS: mail from energy, waste, rent and repairs suppliers is routed through
  * Overheads.gs (profiles, multi-site split, EnergyUsage). Its audit and reprocess entry
@@ -63,7 +65,7 @@ var CONFIG = {
   PREMIUM_MODEL: "claude-sonnet-4-6",
   // metcash.com is ALM: ten money and quantity columns to a line, and the cheap model took
   // CASE COST for the line total on invoice 56628 (11 Nov 2026). One invoice a week.
-  PREMIUM_SENDERS: ["pdfoods.com.au", "bega.com.au", "metcash.com"],  // PFD, BDD — worst CHECK rates; ALM
+  PREMIUM_SENDERS: ["pfdfoods.com.au", "bega.com.au", "metcash.com"],  // PFD, BDD — worst CHECK rates; ALM
     MAX_EMAILS_PER_RUN: 10,       // per lane; restore to 10 for hourly cruising
   VENUES: {
     "luma": "Luma Kitchen",
@@ -145,6 +147,7 @@ var EXTRACT_PROMPT = [
   "- Dates: Australian invoices use DD/MM/YYYY - convert to YYYY-MM-DD. If the year is shown as 2 digits (e.g. 26/07/26), the year is 2026 - do NOT read the day as the year. The invoice year is almost always the current year or the one just before; if your converted year is more than 2 years in the past (e.g. 2021, 2019, 2015), you have mis-read it - it should be the current year. If your converted date lands in the future by more than a week AND both day and month are 12 or less, you probably swapped day and month - swap them back. An order/delivery confirmation can legitimately show a near-future delivery date - keep those. Never output a null date if any date is visible.",
   "- line_total must be the amount ACTUALLY CHARGED for that line - the column whose values sum to the subtotal. Wholesaler invoices (e.g. liquor warehouses) often also show informational per-case prices or RRP columns alongside; ignore any cost column that does not sum to the subtotal.",
   "- Composite quantities: some wholesalers write qty as cases.units (e.g. '.1' = 0 cases + 1 single unit, '2.3' = 2 cases + 3 units). Report the real quantity delivered: a single-unit line is qty 1 with unit 'ea' (or 'btl'), and unit_price = line_total / qty.",
+  '- Weight-priced lines (unit KG): qty is the weight actually DELIVERED and unit_price is the price per kg. PFD invoices print Qty Ordered and Qty Supplied side by side - on a KG line Qty Ordered is the number of cartons ordered (often 1.00) and Qty Supplied is the kilos delivered (e.g. 17.40): use Qty Supplied. unit_price is the Price column (e.g. 13.50), never the Net Value. Check: qty x unit_price should equal line_total.',
   // ALM is the exception to the rule above, and to "qty is a number": its lines are transcribed
   // column for column and alm-quantities.gs does the conversion, so the same invoice always
   // lands the same way. Left to the model, a bottle came back as 0.1, as 1, or priced at $5,911.
@@ -436,6 +439,8 @@ function processAttachments_(apiKey, sheets, existing, msg, notes, lane) {
     fixInvoiceDate_(result, msg.getDate(), notes);
     // ALM lines arrive as printed columns; turn them into bottles, cases and a checked total.
     if (typeof normalizeAlm_ === "function") normalizeAlm_(result, notes);
+    // Kilo-priced lines: qty is the delivered weight, unit_price the $/kg (catch-weight.gs).
+    if (typeof normalizeCatchWeight_ === "function") normalizeCatchWeight_(result, notes);
 
     // A profile can also be recognised from the supplier the model read, which catches an
     // overhead bill forwarded from somewhere its sender list doesn't cover.
