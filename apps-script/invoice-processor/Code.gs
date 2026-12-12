@@ -20,7 +20,8 @@
  * ALM / Metcash liquor invoices get their quantities and line totals settled in
  * alm-quantities.gs (normalizeAlm_), which must be in the project alongside this file.
  * Kilo-priced (catch-weight) lines are checked in catch-weight.gs (normalizeCatchWeight_):
- * qty must be the delivered weight and unit_price the $/kg, never the line value.
+ * qty must be the delivered weight and unit_price the $/kg, never the line value. The same
+ * file settles Manna lines where the Unit Qty column was read as the count.
  *
  * OVERHEADS: mail from energy, waste, rent and repairs suppliers is routed through
  * Overheads.gs (profiles, multi-site split, EnergyUsage). Its audit and reprocess entry
@@ -148,6 +149,7 @@ var EXTRACT_PROMPT = [
   "- line_total must be the amount ACTUALLY CHARGED for that line - the column whose values sum to the subtotal. Wholesaler invoices (e.g. liquor warehouses) often also show informational per-case prices or RRP columns alongside; ignore any cost column that does not sum to the subtotal.",
   "- Composite quantities: some wholesalers write qty as cases.units (e.g. '.1' = 0 cases + 1 single unit, '2.3' = 2 cases + 3 units). Report the real quantity delivered: a single-unit line is qty 1 with unit 'ea' (or 'btl'), and unit_price = line_total / qty.",
   '- Weight-priced lines (unit KG): qty is the weight actually DELIVERED and unit_price is the price per kg. PFD invoices print Qty Ordered and Qty Supplied side by side - on a KG line Qty Ordered is the number of cartons ordered (often 1.00) and Qty Supplied is the kilos delivered (e.g. 17.40): use Qty Supplied. unit_price is the Price column (e.g. 13.50), never the Net Value. Check: qty x unit_price should equal line_total.',
+  '- Manna Bakehouse invoices print No. of Units, Cost Per Qty, Unit Qty and Total Cost. qty = No. of Units (e.g. 15), unit_price = Cost Per Qty (e.g. 7.45), unit "ea". The Unit Qty column (almost always 1) is NOT the quantity - ignore it.',
   // ALM is the exception to the rule above, and to "qty is a number": its lines are transcribed
   // column for column and alm-quantities.gs does the conversion, so the same invoice always
   // lands the same way. Left to the model, a bottle came back as 0.1, as 1, or priced at $5,911.

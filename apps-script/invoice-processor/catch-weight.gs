@@ -23,8 +23,19 @@
  *      value: price = that last $/kg, qty = line total / price. Invoice marked CHECK.
  *   3. Neither can be settled (a random-weight line at exactly 1 kg with no history) ->
  *      left as read and marked CHECK so it surfaces in the explorer.
+ *   4. COUNT LINES, Manna only (see CW.COUNT_SUPPLIERS): qty 1 with the price equal to the
+ *      line total, where the line total is an exact whole number of the last unit price
+ *      paid -> qty = that number, price = the unit price, unit "ea". Invoice marked CHECK.
  * A qty of 0 is left alone (re-bills and recharges that were not a delivery).
  * The line total is never changed, so invoice totals and spend are untouched.
+ *
+ * WHY MANNA (added 12 Dec 2026)
+ * A Manna line prints: No. of Units 15 | Cost Per Qty $7.45 | Unit Qty 1 | Total $111.75.
+ * The model sometimes took "Unit Qty 1" as the quantity and the total as the price, so 12
+ * brioche loaves landed as "1 pack @ $89.40" (20 rows since July). Price Creep then showed
+ * brioche and raisin "falling" 92% - $2,433 of savings that never happened.
+ * Rule 4 is kept to a named supplier on purpose: run across every supplier it would also
+ * "repair" Onepac cartons (1 CTN @ $65.92 really is one carton) and Supagas surcharges.
  *
  * ONE-OFF, for rows already in the sheet:
  *   catchWeightAudit — lists what catchWeightFix would change. Writes nothing.
@@ -36,7 +47,9 @@ var CW = {
   JUMP: 2.5,          // a $/kg this many times the last one paid is a line value, not a price
   UNIT: /^\s*(kg|kgs|kilo|kilos|kilogram|kilograms)\s*$/i,
   // Random-weight markers in supplier descriptions: PFD "R/W", "AV12K", "AV 1K(2)"
-  RANDOM: /\bR\/W\b|\bAV\s?\d/i
+  RANDOM: /\bR\/W\b|\bAV\s?\d/i,
+  // Suppliers whose invoices print a "Unit Qty 1" column beside the real count (rule 4)
+  COUNT_SUPPLIERS: /manna/i
 };
 
 function cwRound_(n, dp) { var f = Math.pow(10, dp); return Math.round(n * f) / f; }
@@ -47,9 +60,9 @@ function cwItem_(li) {
     : { d: li.description, q: Number(li.qty), u: li.unit, p: Number(li.unit_price), t: Number(li.line_total), c: li.item_code };
 }
 
-function cwSet_(li, q, p) {
-  if (Array.isArray(li)) { li[1] = q; li[3] = p; }
-  else { li.qty = q; li.unit_price = p; }
+function cwSet_(li, q, p, u) {
+  if (Array.isArray(li)) { li[1] = q; li[3] = p; if (u) li[2] = u; }
+  else { li.qty = q; li.unit_price = p; if (u) li.unit = u; }
 }
 
 function cwKey_(supplier, code) {
@@ -57,9 +70,9 @@ function cwKey_(supplier, code) {
          String(code || "").replace(/^'/, "").replace(/^0+/, "").trim();
 }
 
-// Last $/kg paid per supplier + item code, built once per run from InvoiceLines. Only rows
-// that are internally consistent (qty x price = total, qty not a bare 1) count as a reference,
-// so a bad row can never become the yardstick for the next one.
+// Last unit price paid per supplier + item code ($/kg for kg lines, $/each for Manna), built
+// once per run from InvoiceLines. Only rows that are internally consistent (qty x price =
+// total, qty not a bare 1) count as a reference, so a bad row can never become the yardstick.
 var CW_REF_CACHE = null;
 function cwRefPrices_() {
   if (CW_REF_CACHE) return CW_REF_CACHE;
@@ -69,7 +82,8 @@ function cwRefPrices_() {
     var data = sh.getDataRange().getValues();
     for (var i = 1; i < data.length; i++) {
       var r = data[i], q = Math.abs(Number(r[5])), p = Number(r[7]), t = Math.abs(Number(r[8]));
-      if (!CW.UNIT.test(String(r[6])) || !r[3] || !(p > 0) || !(q > 0) || q === 1) continue;
+      if (!(CW.UNIT.test(String(r[6])) || CW.COUNT_SUPPLIERS.test(String(r[1]))) ||
+          !r[3] || !(p > 0) || !(q > 0) || q === 1) continue;
       if (Math.abs(q * p - t) > Math.max(0.06, t * CW.TOL)) continue;
       CW_REF_CACHE[cwKey_(r[1], r[3])] = p;     // later rows overwrite: last price paid wins
     }
@@ -77,9 +91,25 @@ function cwRefPrices_() {
   return CW_REF_CACHE;
 }
 
-// Returns { state: "ok" | "repaired" | "check", q, p, why }
+// Rule 4: a count line read as "1 @ line total" (Manna). Returns null when it doesn't apply.
+function cwCount_(supplier, it, ref) {
+  if (!CW.COUNT_SUPPLIERS.test(String(supplier || "")) || CW.UNIT.test(String(it.u || ""))) return null;
+  var q = it.q, p = it.p, t = it.t, at = Math.abs(t);
+  if (Math.abs(q) !== 1 || !(p > 0) || Math.abs(p - at) >= 0.01) return null;
+  var last = ref ? ref[cwKey_(supplier, it.c)] : 0;
+  if (!(last > 0) || p <= last * CW.JUMP) return null;
+  var k = at / last, n = Math.round(k);
+  if (n < 2 || Math.abs(k - n) > 0.005 * k) return null;   // must be a whole number of units
+  var sign = t < 0 ? -1 : 1;
+  return { state: "repaired", q: sign * n, p: last, u: "ea",
+           why: q + " @ $" + p + " -> " + n + " @ $" + last + " (Unit Qty column read as the count)" };
+}
+
+// Returns { state: "ok" | "repaired" | "check", q, p, why } (and u when the unit changes)
 function cwJudge_(supplier, it, ref) {
   var q = it.q, p = it.p, t = it.t, out = { state: "ok", q: q, p: p, why: "" };
+  var count = cwCount_(supplier, it, ref);
+  if (count) return count;
   if (!CW.UNIT.test(String(it.u || "")) || !(Math.abs(t) > 0) || !(p > 0)) return out;
   var sign = t < 0 ? -1 : 1, at = Math.abs(t), aq = Math.abs(q) || 0;
 
@@ -117,12 +147,12 @@ function cwJudge_(supplier, it, ref) {
 function normalizeCatchWeight_(j, notes) {
   if (!j || !j.items || !j.items.length) return;
   var hasKg = j.items.some(function (li) { return CW.UNIT.test(String(cwItem_(li).u || "")); });
-  if (!hasKg) return;
+  if (!hasKg && !CW.COUNT_SUPPLIERS.test(String(j.supplier || ""))) return;
   var ref = cwRefPrices_(), msgs = [], check = false;
   j.items.forEach(function (li) {
     var it = cwItem_(li), r = cwJudge_(j.supplier, it, ref);
     if (r.state === "ok") return;
-    if (r.state === "repaired") cwSet_(li, r.q, r.p);
+    if (r.state === "repaired") cwSet_(li, r.q, r.p, r.u);
     // Rule 1 is plain arithmetic on printed figures, so it doesn't need a human. Rule 2 uses
     // a price from history and rule 3 settles nothing, so both put the invoice on CHECK.
     if (r.state === "check" || r.p !== it.p) check = true;
@@ -143,7 +173,7 @@ function catchWeightPlan_() {
     var it = { d: r[4], q: Number(r[5]), u: r[6], p: Number(r[7]), t: Number(r[8]), c: r[3] };
     var res = cwJudge_(r[1], it, ref);
     if (res.state === "ok") continue;
-    plan.push({ row: i + 1, state: res.state, q: res.q, p: res.p,
+    plan.push({ row: i + 1, state: res.state, q: res.q, p: res.p, u: res.u,
       label: "row " + (i + 1) + "  " + r[0] + "  " + r[1] + "  " + r[4] + "  " + res.why });
   }
   return { sh: sh, plan: plan };
@@ -160,6 +190,7 @@ function catchWeightFix() {
     if (x.state !== "repaired") return;
     res.sh.getRange(x.row, 6).setValue(x.q);   // qty
     res.sh.getRange(x.row, 8).setValue(x.p);   // unit_price
+    if (x.u) res.sh.getRange(x.row, 7).setValue(x.u);   // unit
     n++;
   });
   Logger.log(n + " row(s) fixed.\n" + res.plan.map(function (x) { return "[" + x.state + "] " + x.label; }).join("\n"));
