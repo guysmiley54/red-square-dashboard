@@ -770,6 +770,12 @@ function writeInvoice_(sheets, j, fromEmail, fileName, pdfUrl, emailDate, route)
       : { d: li.description || "", q: li.qty, u: li.unit || "", p: li.unit_price, t: li.line_total, c: li.item_code || "", cd: Number(li.line_cdl) || 0 };
   });
 
+  // Ordermentum orders carry one shared address for every café: take the venue from what
+  // was ordered instead (ordermentum-venue.gs). Close calls are flagged CHECK.
+  if (!j.venue_override && typeof isOrdermentumOrder_ === "function" && isOrdermentumOrder_(j, fromEmail)) {
+    try { venue = venueFromOrderHistory_(sheets, j, items) || venue; } catch (e) { j.force_check = true; }
+  }
+
   var lineSum = items.reduce(function (s, l) { return s + (Number(l.t) || 0); }, 0);
   var freight = Number(j.freight) || 0;
   // CDL: prefer the sum of the per-line deposits (the model only transcribes those, it
