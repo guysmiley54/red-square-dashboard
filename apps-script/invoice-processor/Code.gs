@@ -843,8 +843,15 @@ function writeInvoice_(sheets, j, fromEmail, fileName, pdfUrl, emailDate, route)
   // If this tax invoice names the order it came from, retire that order row. Dedupe always
   // resolves in favour of the INVOICE: the invoice prints the order code, never the reverse.
   // An order with no matching invoice is left alone and keeps counting as spend.
-  if (!isCredit && j.order_ref) {
-    try { supersedeOrderRow_(sheets.inv, j.supplier, j.order_ref); } catch (e) {}
+  if (!isCredit) {
+    var supNote = "";
+    if (j.order_ref) {
+      try { supNote = supersedeOrderRow_(sheets.inv, j.supplier, j.order_ref); } catch (e) {}
+    }
+    // No order number on the invoice (Doppio since Dec 2026): match the order on items.
+    if (!supNote && typeof supersedeOrderByItems_ === "function" && !/ordermentum/i.test(String(fromEmail || ""))) {
+      try { supersedeOrderByItems_(sheets, j.supplier, j.invoice_date, items); } catch (e) {}
+    }
   }
 
   if (items.length) {

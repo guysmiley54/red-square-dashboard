@@ -173,3 +173,73 @@ function fmtDD_(d) {
     ? Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd")
     : String(d || "");
 }
+
+
+// ---------------------------------------------------------------- by items (Doppio)
+//
+// From Dec 2026 Doppio tax invoices no longer print the Ordermentum number: the Purchase
+// Order No. now carries a site note ("CAMBRIDGE", "Cambridge luma"), so the order_ref
+// match above never fires and Ordermentum order rows kept counting beside their invoice.
+// Fallback: an Ordermentum row from the same supplier, still type "invoice", whose
+// delivery date is within a day of the tax invoice date and whose products are nearly the
+// same set (each side covers at least 80% of the other). Totals are not compared - chicken
+// and cheese are billed on delivered weight. Checked 16 Dec 2026 on the three past orders:
+// each found its own invoice at 100% overlap, same day (OMO97772/647150, OMO106903/659538,
+// OMO110489/664155); the nearest wrong candidate covered 61% of the order or was two days
+// out. The best match wins; with none, the order keeps counting.
+
+var ORDER_ITEM_MATCH = {
+  supplier: /DOPPIO/i,
+  orderNo: /^OMO\d+$/i,
+  MAX_DAYS: 1,
+  MIN_OVERLAP: 0.8
+};
+
+function supersedeOrderByItems_(sheets, supplier, invoiceDate, items) {
+  if (!ORDER_ITEM_MATCH.supplier.test(String(supplier || ""))) return "";
+  var keyOf = function (d) {
+    return String(d || "").toLowerCase().replace(/\(\s*\d+\s*\)/g, "").replace(/[^a-z0-9]+/g, "");
+  };
+  var invKeys = {}, invN = 0;
+  (items || []).forEach(function (l) { var k = keyOf(l.d); if (k && !invKeys[k]) { invKeys[k] = true; invN++; } });
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(invoiceDate || ""));
+  if (!invN || !m) return "";
+  var invDay = new Date(+m[1], +m[2] - 1, +m[3]);
+
+  var last = sheets.inv.getLastRow();
+  if (last < 2) return "";
+  var start = Math.max(2, last - DEDUPE.SCAN_ROWS);
+  var rows = sheets.inv.getRange(start, 1, last - start + 1, DEDUPE.COL_TYPE).getValues();
+  var cands = {};
+  for (var i = 0; i < rows.length; i++) {
+    var no = String(rows[i][3] || "").replace(/^'/, "").trim();
+    if (String(rows[i][10]) !== "invoice" || !ORDER_ITEM_MATCH.orderNo.test(no)) continue;
+    if (!ORDER_ITEM_MATCH.supplier.test(String(rows[i][2] || ""))) continue;
+    var d = rows[i][4] instanceof Date ? rows[i][4] : new Date(String(rows[i][4]) + "T00:00:00");
+    if (isNaN(d) || Math.abs(d - invDay) > ORDER_ITEM_MATCH.MAX_DAYS * 864e5 + 36e5) continue;
+    cands[no] = { row: start + i, keys: {}, n: 0 };
+  }
+  if (!Object.keys(cands).length) return "";
+
+  var lin = sheets.lin.getDataRange().getValues();
+  for (var k = 1; k < lin.length; k++) {
+    var c = cands[String(lin[k][0]).replace(/^'/, "").trim()];
+    if (!c) continue;
+    var key = keyOf(lin[k][4]);
+    if (key && !c.keys[key]) { c.keys[key] = true; c.n++; }
+  }
+
+  var best = null, bestScore = 0;
+  for (var no2 in cands) {
+    var cc = cands[no2];
+    if (!cc.n) continue;
+    var both = 0;
+    for (var kk in cc.keys) if (invKeys[kk]) both++;
+    var a = both / cc.n, b = both / invN;
+    if (a < ORDER_ITEM_MATCH.MIN_OVERLAP || b < ORDER_ITEM_MATCH.MIN_OVERLAP) continue;
+    if (a + b > bestScore) { bestScore = a + b; best = no2; }
+  }
+  if (!best) return "";
+  sheets.inv.getRange(cands[best].row, DEDUPE.COL_TYPE).setValue("superseded");
+  return "order " + best + " superseded by this invoice (matched on items)";
+}
