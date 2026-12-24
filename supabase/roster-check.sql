@@ -1,4 +1,4 @@
--- ROSTER CHECK: database side.  NOT YET APPLIED to the live project.
+-- ROSTER CHECK: database side. Applied 24 December 2026 as migration roster_check.
 --
 -- A manager never gets read access to roster_shifts or sales_lines. She calls
 -- roster_check(), which works out the answer inside the database and returns team

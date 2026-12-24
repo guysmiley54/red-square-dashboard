@@ -120,6 +120,8 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   r = RC.check(day(flat, b => b >= 30 ? 0 : 200), rules); assert.equal(r.state, 'ok', 'close-down is not judged');
   for (const [o, s] of [[{ special: 'Anzac Day' }, 'special'], [{ days_used: 2 }, 'unsure'], [{ people: 0 }, 'empty']]) { r = RC.check(day(flat, () => 900, o), rules); assert.equal(r.state, s); assert.equal(r.tips.length, 0); }
   assert.equal(RC.check(day(flat, () => 900), null).state, 'unsure');
+  const gap = day(flat, b => b >= 24 && b < 27 ? 400 : 200); gap.shifts.push({ who: null, from: '09:00', to: '15:00', hours: 5.5, open: true });
+  r = RC.check(gap, rules); assert.match(r.tips[0].how, /^Fill the open shift from 9am to 3pm first/); assert.equal(r.tips[0].hours, 5.5); assert(!/null/.test(JSON.stringify(r.tips)));
   const now = Date.parse('2026-12-24T04:00:00Z');
   assert.equal(RC.stale({ sales_to: '2026-12-23', roster_at: '2026-12-24T03:40:00Z' }, '2026-12-24', now).length, 0); assert.equal(RC.stale({ sales_to: '2026-12-18', roster_at: '2026-12-23T20:00:00Z' }, '2026-12-24', now).length, 2); assert.equal(RC.stale({}, '2026-12-24', now).length, 2);
   assert.equal(RC.monday('2026-12-27'), '2026-12-21'); assert.equal(RC.monday('2026-12-28'), '2026-12-28');

@@ -1,6 +1,7 @@
 /* =====================================================================
  * ROSTER REFRESH BUTTON   (new file in the Sales Feed project)
- * NOT INSTALLED YET.
+ * NOT INSTALLED. This project already has a doGet (the POS risk page), and one web app
+ * serves both. Check who that page is open to before deploying this.
  *
  * Lets Roster Check pull the latest roster from Deputy straight away, instead of
  * waiting for the 30-minute timer. It returns "ok" and nothing else.

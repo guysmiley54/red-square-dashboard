@@ -66,6 +66,8 @@
   th{font-size:13px;color:var(--dim);font-weight:600}
   th,td{padding:8px 0 8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
   th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal}
+  .days td:first-child{white-space:nowrap} .days td[colspan]{white-space:normal}
+  td .case{margin-top:0}
   tr:last-child td{border-bottom:0}
   ul.plain{margin:0 0 12px;padding-left:20px} ul.plain li{margin-bottom:4px}
   .case{display:block;margin-top:4px;font-size:14px;color:var(--dim)}
@@ -132,15 +134,18 @@ const RC = (() => {
       const free = s => !taken.has(s.i);
       if (r.kind === "thin") {
         const short = Math.max(1, Math.round(Math.max(...inside.map(s => s.sales / rules.thin_above - s.staff))));
+        // A shift already waiting for someone beats moving anybody
+        const gaps = day.shifts.filter(s => s.open && mins(s.from) <= a + 30 && mins(s.to) >= z - 30);
         // Move an hour before adding a body
         const early = shifts.filter(s => free(s) && s.a > a && s.a <= a + 60).sort((p, q) => p.a - q.a).slice(0, short);
         const late = shifts.filter(s => free(s) && s.z < z && s.z >= z - 60).sort((p, q) => q.z - p.z).slice(0, short);
         let how;
-        if (early.length) { how = "Start " + moves(early, s => s.a, () => a) + "."; early.forEach(s => taken.add(s.i)); }
+        if (gaps.length) how = "Fill the open shift from " + clock(mins(gaps[0].from)) + " to " + clock(mins(gaps[0].to)) + " first.";
+        else if (early.length) { how = "Start " + moves(early, s => s.a, () => a) + "."; early.forEach(s => taken.add(s.i)); }
         else if (late.length) { how = "Keep " + moves(late, s => s.z, () => z, "until") + "."; late.forEach(s => taken.add(s.i)); }
         else how = "Everyone's already on, so keep breaks clear of this time and put your most experienced people on it.";
-        if (r.to - r.from >= 6) how += " It's long enough for an extra 3-hour shift, if it's like this most weeks.";
-        tips.push({ kind: "thin", when, title: "Thin from " + when, how, hours: early.length ? early.reduce((n, s) => n + (s.a - a) / 60, 0) : late.reduce((n, s) => n + (z - s.z) / 60, 0), ...why(r.from, r.to) });
+        if (r.to - r.from >= 6 && !gaps.length) how += " It's long enough for an extra 3-hour shift, if it's like this most weeks.";
+        tips.push({ kind: "thin", when, title: "Thin from " + when, how, hours: gaps.length ? gaps[0].hours : early.length ? early.reduce((n, s) => n + (s.a - a) / 60, 0) : late.reduce((n, s) => n + (z - s.z) / 60, 0), ...why(r.from, r.to) });
       } else {
         const over = Math.max(1, Math.floor(Math.min(...inside.map(spare)) + 0.1));
         const most = Math.min(2, over);
@@ -283,25 +288,28 @@ function draw() {
   let h = DEMO ? '<div class="card warn">Demo. The shifts and numbers here are made up.</div>' : "";
   h += toggle() + nav();
   if (late().length) h += '<div class="card warn">' + late().map(esc).join(" ") + " Suggestions are off until it catches up.</div>";
+  else if (!DEMO) h += '<p class="dim small" style="margin:-4px 0 12px;text-align:center">Roster from Deputy at ' + new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Hobart", hour: "numeric", minute: "2-digit" }).format(new Date(data.roster_at)) + ". Updates every 30 minutes.</p>";
   app.innerHTML = h + (view === "all" ? everyone() : team());
 }
 
 /* ---- everyone together: the owner's view ---- */
 function everyone() {
   const d = data, t = d.target || { wage_pct: 30, other_pct: 0 }, cost = d.teams.reduce((n, x) => n + x.cost, 0), other = (d.sales || 0) * t.other_pct / 100, all = cost + other;
+  const waiting = d.teams.filter(x => !+x.hours), hols = d.days.filter(y => y.special && !y.missing.length);
   let h = '<div class="card"><div class="sum"><div><span>Wages</span><b>' + money(all) + "</b></div><div><span>Of expected sales</span><b>" + pct(all, d.sales) + "</b></div><div><span>Target</span><b>" + t.wage_pct + "%</b></div></div>" +
-    (d.sales ? '<p class="small" style="margin:10px 0 0">' + esc(cap(gap(all, d.sales * t.wage_pct / 100).replace("guide", "target"))) + ", on " + money(d.sales) + " expected.</p>" : "") +
+    (waiting.length ? '<p class="small" style="margin:10px 0 0"><b>Not the full picture yet.</b> ' + esc(waiting.map(x => x.lead).join(" and ")) + (waiting.length > 1 ? " haven't" : " hasn't") + " got shifts in Deputy for this week.</p>" : d.sales ? '<p class="small" style="margin:10px 0 0">' + esc(cap(gap(all, d.sales * t.wage_pct / 100).replace("guide", "target"))) + ", on " + money(d.sales) + " expected.</p>" : "") +
     (d.uncosted ? '<p class="small" style="margin:6px 0 0">' + d.uncosted + (d.uncosted === 1 ? " shift has" : " shifts have") + " no cost in Deputy, so the real figure is higher.</p>" : "") +
-    '<div class="scroll"><table><thead><tr><th>Team</th><th>Cost</th><th>Of sales</th><th>Guide</th><th></th></tr></thead><tbody>' +
-    d.teams.map(x => "<tr><td>" + esc(x.label) + "</td><td>" + money(x.cost) + "</td><td>" + pct(x.cost, d.sales) + "</td><td>" + (x.budget_pct == null ? "–" : +x.budget_pct + "%") + "</td><td>" + (x.budget_pct == null || !d.sales ? "" : gap(x.cost, d.sales * x.budget_pct / 100)) + "</td></tr>").join("") +
-    (t.other_pct ? "<tr><td>Leave and school</td><td>" + money(other) + "</td><td>" + +t.other_pct + "%</td><td>" + +t.other_pct + '%</td><td class="dim">allowance</td></tr>' : "") + '</tbody></table></div><p class="dim small" style="margin:8px 0 0">' + esc(d.venue) + ", before super.</p></div>";
+    (hols.length ? '<p class="small" style="margin:6px 0 0">' + hols.map(y => say(y.day, { weekday: "long" })).join(" and ") + (hols.length > 1 ? " are public holidays" : " is a public holiday") + ". Deputy doesn't always have holiday rates in a draft roster, so this could be low.</p>" : "") +
+    '<div class="scroll"><table><thead><tr><th>Team</th><th>Cost</th><th>Of sales</th><th>Guide</th></tr></thead><tbody>' +
+    d.teams.map(x => "<tr><td>" + esc(x.label) + "</td><td>" + money(x.cost) + "</td><td>" + pct(x.cost, d.sales) + "</td><td>" + (x.budget_pct == null ? "–" : +x.budget_pct + "%") + '<span class="case">' + (!+x.hours ? "no roster yet" : x.budget_pct == null || !d.sales ? "" : gap(x.cost, d.sales * x.budget_pct / 100)) + "</span></td></tr>").join("") +
+    (t.other_pct ? "<tr><td>Leave and school</td><td>" + money(other) + "</td><td>" + +t.other_pct + "%</td><td>" + +t.other_pct + '%<span class="case">allowance</span></td></tr>' : "") + '</tbody></table></div><p class="dim small" style="margin:8px 0 0">' + esc(d.venue) + ", before super.</p></div>";
   me.teams.forEach(x => {
     const tips = tipsFor(x.area), c = checks[x.area], none = !c.days.some(y => y.people);
     h += '<div class="card"><h2 style="margin-top:0">Worth raising with ' + esc(x.lead) + "</h2>" + (msg && msg.area === x.area ? composer() :
       tips.length ? '<ul class="plain">' + tips.map(p => "<li>" + esc(p.day) + ": " + esc(p.title[0].toLowerCase() + p.title.slice(1)) + "</li>").join("") + '</ul><button class="btn main" data-msg="' + esc(x.area) + '">Write to ' + esc(x.lead) + "</button>"
       : '<p class="small dim" style="margin:0">' + (late().length ? "Waiting on up-to-date figures." : none ? "No roster for this week yet." : "Nothing stands out this week.") + "</p>") + "</div>";
   });
-  h += '<div class="card"><h2 style="margin-top:0">Day by day</h2><div class="scroll"><table><thead><tr><th>Day</th><th>Sales</th>' + d.teams.map(x => "<th>" + esc(x.lead) + "</th>").join("") + "<th>Both</th></tr></thead><tbody>" +
+  h += '<div class="card"><h2 style="margin-top:0">Day by day</h2><div class="scroll"><table class="days"><thead><tr><th>Day</th><th>Sales</th>' + d.teams.map(x => "<th>" + esc(x.lead) + "</th>").join("") + "<th>Both</th></tr></thead><tbody>" +
     d.days.map(y => { const c = d.teams.reduce((n, x) => n + (y.cost[x.area] || 0), 0), part = y.missing.length; return "<tr><td>" + say(y.day, { weekday: "short", day: "numeric" }) + "</td><td>" + (y.sales ? money(y.sales) : "–") + "</td>" + d.teams.map(x => "<td>" + (y.cost[x.area] ? money(y.cost[x.area]) : "–") + "</td>").join("") + "<td>" + (part ? "–" : pct(c, y.sales)) + "</td></tr>" + (y.special ? '<tr><td colspan="' + (3 + d.teams.length) + '" class="dim small">' + esc(y.special) + ", so expected sales are a guess.</td></tr>" : ""); }).join("") +
     "</tbody></table></div></div>";
   h += '<div class="card"><h2 style="margin-top:0">Split the target</h2><form id="bud"><div class="buds">' +
@@ -330,7 +338,7 @@ function team() {
     const r = stop && x.people ? { state: "off", kinds: {}, tips: [] } : RC.check(x, d.rules), on = open === x.day;
     const tags = r.state === "both" ? ["thin", "heavy"] : r.state === "off" ? [] : [r.state];
     h += '<section class="card day"><button data-day="' + x.day + '" aria-expanded="' + on + '"><span class="nm">' + say(x.day, { weekday: "long", day: "numeric", month: "short" }) + '</span><span class="fig">' +
-      (x.people ? (x.cost_hidden ? "Cost hidden, small team" : money(x.cost) + (x.sales ? ", " + (x.cost / x.sales * 100).toFixed(0) + "% of sales" : "")) + ", " + x.people + " on" : "Nobody rostered") +
+      (x.people ? (x.cost_hidden ? "Cost hidden, small team" : money(x.cost) + (x.sales ? ", " + (x.cost / x.sales * 100).toFixed(0) + "% of sales" : "")) + ", " + x.people + " on" : "Nobody rostered") + (x.open ? ", " + x.open + " open" : "") +
       (x.pct ? ", marked " + Math.abs(x.pct) + "% " + (x.pct > 0 ? "busier" : "quieter") : "") + '</span><span class="tags">' +
       tags.map(t => '<span class="tag ' + TAG[t][0] + '">' + TAG[t][1] + "</span>").join("") + "</span></button>" + (on ? detail(x, r) : "") + "</section>";
   });
@@ -340,7 +348,7 @@ function team() {
 function detail(d, r) {
   const what = data.team && data.team.sales_basis === "food" ? "food sales" : "sales";
   let h = '<div class="body">';
-  if (d.special) h += "<h2>" + esc(d.special) + '</h2><p class="small" style="margin:0">Normal weeks don\'t tell us much about a day like this, so there are no suggestions. The chart shows a usual ' + say(d.day, { weekday: "long" }) + ".</p>";
+  if (d.special) h += "<h2>" + esc(d.special) + '</h2><p class="small" style="margin:0">Normal weeks don\'t tell us much about a day like this, so there are no suggestions. The chart shows a usual ' + say(d.day, { weekday: "long" }) + ". Check the cost too: Deputy doesn't always have public holiday rates in a draft roster.</p>";
   else if (r.state === "unsure") h += '<h2>Suggestions</h2><p class="small" style="margin:0">There isn\'t enough normal sales history for this day yet.</p>';
   else if (r.tips.length) h += '<h2>Worth a look</h2><ul class="tips">' + r.tips.map(t => '<li class="' + t.kind + '"><b>' + esc(t.title) + "</b>" + esc(t.how) + '<span class="case">' + money(t.each) + " an hour each" + (t.rest ? ", against " + money(t.rest) + " the rest of the day" : "") + ".</span></li>").join("") + "</ul>";
   else if (r.state === "ok") h += "<h2>Suggestions</h2><p class=\"small\" style=\"margin:0\">Cover lines up with expected " + what + ". Nothing to change.</p>";

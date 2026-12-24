@@ -1,6 +1,6 @@
 /* =====================================================================
  * DEPUTY ROSTERS -> SUPABASE   (new file in the Sales Feed project)
- * NOT INSTALLED YET. Tested on made-up shifts only.
+ * Live since 24 December 2026, every 30 minutes.
  *
  * Pulls ROSTERED shifts and their forecast cost, so wage % is live all day
  * instead of waiting for timesheets to be approved and exported.
