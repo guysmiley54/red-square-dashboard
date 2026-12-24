@@ -12,6 +12,8 @@ Roster Check reads the roster she has built, compares it with what that day usua
 
 She still builds and changes the roster in Deputy. Roster Check only reads it.
 
+**Scope:** Red Square Cambridge front of house only, the one team she rosters. Not the Cambridge kitchen, Luma or Glenorchy.
+
 ## How she'd use it
 
 1. Build the week in Deputy as normal.
@@ -25,10 +27,10 @@ She still builds and changes the roster in Deputy. Roster Check only reads it.
 
 | She sees | She doesn't see |
 |---|---|
-| Her own front of house team's shifts | Kitchen shifts or costs |
+| Cambridge front of house shifts | Kitchen shifts or costs |
 | Total rostered cost for her team, by day and week | Any one person's rate or shift cost |
 | Her team's cost as a share of expected sales | Whole-company wages |
-| Expected sales by half hour | Other managers' teams |
+| Expected Cambridge sales by half hour | Luma or Glenorchy |
 
 These limits have to be enforced in the database, not just hidden on the page. The page asks for totals and only ever receives totals.
 
@@ -93,7 +95,7 @@ Each step has to pass its check before the next one starts.
 - *Check:* change a shift in Deputy, tap Refresh, and see it within a minute.
 
 **5. Trial**
-- One manager, one venue, four weeks. The owner sees the same view.
+- Cambridge front of house, four weeks. The owner sees the same view.
 - Log which suggestions she took and which she ignored, and ask why.
 - *Check:* did it change any rosters, and was service better or worse? If suggestions are mostly ignored, fix the rules or stop.
 
@@ -108,11 +110,11 @@ Each step has to pass its check before the next one starts.
 
 ## Decisions needed
 
-1. Which teams does the manager's view cover: Cambridge front of house only, or the Luma bar and Glenorchy as well?
-2. Team cost in dollars, or only as a share of sales?
-3. Does she see actual sales, or only busy and quiet levels?
-4. Minimum people at open and close for each venue, and how much time to allow for cleaning, stock and training?
-5. Which venue goes first? Suggested: the one she rosters most.
+1. Team cost in dollars, or only as a share of sales?
+2. Does she see actual sales, or only busy and quiet levels?
+3. Minimum people at open and close at Cambridge, and how much time to allow for cleaning, stock and training?
+
+**Decided 24 December 2026:** the manager's view covers Cambridge front of house only, so that's also where the trial runs.
 
 ## Risks
 
