@@ -12,7 +12,7 @@ create function auth.uid() returns uuid language sql stable as $$ select nullif(
 grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid() to anon, authenticated;
 create table public.venues(id smallint primary key, name text); insert into venues values (1,'Red Square Cambridge'),(2,'Luma Kitchen'),(3,'Red Square Glenorchy');
 create table public.app_users(user_id uuid primary key references auth.users, display_name text, role text);
-create table public.sales_lines(id bigint generated always as identity, ts timestamp, trade_date date, venue_id smallint, sales numeric);
+create table public.sales_lines(id bigint generated always as identity, ts timestamp, trade_date date, venue_id smallint, category text default 'Dine In', sales numeric);
 create table public.daily_venue_sales(trade_date date, venue_id smallint, sales numeric);
 create table public.roster_shifts(deputy_id bigint primary key, shift_date date, venue_id smallint, kind text default 'shift', area text, employee text, starts timestamp, ends timestamp, hours numeric, cost numeric, cost_source text default 'deputy', published boolean, is_open boolean default false, synced_at timestamptz default now());
 create schema private; grant usage on schema private to authenticated;
@@ -26,7 +26,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const db = new PGlite(); await db.exec(base); await db.exec(sql);
   await db.exec(`insert into auth.users values ('${OWNER}'),('${BOSS}'),('${STAFF}'),('${NOBODY}');
     insert into app_users values ('${OWNER}','o','owner'),('${BOSS}','b','manager'),('${STAFF}','s','staff');
-    insert into team_access values ('${BOSS}',1,'FOH'); insert into roster_rules values (1,'FOH',200,80,2,16,30);`);
+    insert into team_access values ('${BOSS}',1,'FOH'); insert into venue_targets values (1,30,1); insert into roster_teams(venue_id,area,label,lead,email,sort_order,sales_basis,budget_pct,thin_above,heavy_below) values (1,'FOH','Front of house','Tee','t@x.au',1,'all',16,200,80),(1,'Kitchen','Kitchen','Kay',null,2,'food',13,200,80);`);
   // Next week, so every history day is in the past. 20 weeks of $100 half hours, 8am to 3pm.
   const { rows: [{ mon }] } = await db.query(`select (date_trunc('week',(now() at time zone 'Australia/Hobart'))::date+7)::text mon`);
   await db.exec(`delete from special_days;
@@ -41,16 +41,24 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const week = async uid => (await as(uid, `select roster_check('${mon}') r`))[0].r;
 
   // --- who can see what
-  const w = await week(BOSS); assert.deepEqual(await week(OWNER), w, 'owner sees the same view');
+  const w = await week(BOSS), wo = await week(OWNER);
+  assert.equal(w.team.budget_pct, null, 'a lead is not told the guide'); assert.equal(wo.team.budget_pct, 16);
+  assert.deepEqual({ ...wo, team: 0 }, { ...w, team: 0 }, 'otherwise the owner sees exactly the same view');
+  const mine = async u => (await as(u, 'select roster_teams_mine() r'))[0].r;
+  assert.deepEqual(await mine(BOSS), { owner: false, name: 'b', teams: [{ venue: 1, area: 'FOH', label: 'Front of house', lead: 'Tee', email: null }] });
+  assert.equal((await mine(OWNER)).teams.length, 2); assert.equal((await mine(OWNER)).teams[0].email, 't@x.au'); assert.equal((await mine(STAFF)).teams.length, 0);
   const text = JSON.stringify(w); assert(!/Chef|9999|Glen|8888|deputy_id/.test(text), 'no kitchen, no other venue');
   assert(!/"cost":20[123]\b/.test(text), 'no single shift cost');
-  for (const q of ['select * from roster_shifts', 'select * from sales_lines', 'select * from team_access', 'select * from roster_rules', 'select * from page_views', 'select * from roster_day_notes']) assert.equal((await as(BOSS, q)).length, 0, q);
-  const no = (uid, q, role) => assert.rejects(as(uid, q, role), /access|permission denied/, uid + q);
+  for (const q of ['select * from roster_shifts', 'select * from sales_lines', 'select * from team_access', 'select * from roster_teams', 'select * from venue_targets', 'select * from page_views', 'select * from roster_day_notes']) assert.equal((await as(BOSS, q)).length, 0, q);
+  const no = (uid, q, role) => assert.rejects(as(uid, q, role), /access|permission denied|Only the owner/, uid + q);
   await no(BOSS, `select roster_check('${mon}', 1::smallint, 'Kitchen')`); await no(BOSS, `select roster_check('${mon}', 3::smallint, 'FOH')`);
   await no(STAFF, `select roster_check('${mon}')`); await no(NOBODY, `select roster_check('${mon}')`); await no('', `select roster_check('${mon}')`); await no('', `select roster_check('${mon}')`, 'anon');
   await no(STAFF, `select roster_note('${mon}',10,'x')`); await no(BOSS, `select * from private.expected_sales(1::smallint,'${mon}')`);
   await no('', `select * from roster_shifts`, 'anon');
   await assert.rejects(as(BOSS, `insert into team_access values ('${BOSS}',3,'FOH')`)); await assert.rejects(as(BOSS, `insert into roster_day_notes values (3,'FOH','${mon}',5)`));
+
+  await no(BOSS, `select roster_combined('${mon}')`); await no(STAFF, `select roster_combined('${mon}')`); await no('', `select roster_combined('${mon}')`, 'anon');
+  await no(BOSS, `select roster_budget(30,1,'{"FOH":20}')`); await no('', 'select roster_teams_mine()', 'anon');
 
   // --- small team days, including the one the week total would give away
   const D = w.days; assert.equal(D.length, 7);
@@ -62,6 +70,17 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const slot = (d, b) => d.slots.find(s => s[0] === b);
   assert.equal(D[0].sales, 1400); assert.equal(D[0].days_used, 6, 'eight days, less best and worst');
   assert.equal(slot(D[0], 20)[1], 100); assert(Math.abs(slot(D[0], 20)[2] - 3 * 7.5 / 8) < .01, 'open shifts are not people');
+  // kitchen work follows food, but its share is of all sales
+  await db.exec(`update sales_lines set sales=60; insert into sales_lines(ts,trade_date,venue_id,category,sales) select ts,trade_date,1,'Beverage',40 from sales_lines where category='Dine In'`);
+  const kit = (await as(OWNER, `select roster_check('${mon}',1::smallint,'Kitchen') r`))[0].r; assert.equal(slot(kit.days[0], 20)[1], 60); assert.equal(kit.days[0].sales, 1400);
+  assert.equal(slot((await week(BOSS)).days[0], 20)[1], 100);
+  // combined view
+  const comb = async () => (await as(OWNER, `select roster_combined('${mon}') r`))[0].r; let c = await comb();
+  assert.deepEqual(c.teams.map(t => [t.area, t.cost, t.budget_pct]), [['FOH', w.cost, 16], ['Kitchen', 9999, 13]]);
+  assert.equal(c.sales, 1400 * 6, 'the day nobody is on is left out'); assert.deepEqual(c.days[0].missing, []); assert.deepEqual(c.days[1].missing, ['Kay']); assert.deepEqual(c.days[0].cost, { FOH: 606, Kitchen: 9999 });
+  await as(OWNER, `select roster_budget(29.5,1,'{"FOH":15.5,"Kitchen":13,"Nope":9}')`); c = await comb();
+  assert.deepEqual([c.target.wage_pct, ...c.teams.map(t => t.budget_pct)], [29.5, 15.5, 13]); await assert.rejects(as(OWNER, `select roster_budget(130,1,'{}')`));
+  await db.exec(`delete from sales_lines where category='Beverage'; update sales_lines set sales=100`);
   // a feed dropout (all in one lump), a huge day and a holiday must not move it
   await db.exec(`delete from sales_lines where trade_date in ('${mon}'::date-14,'${mon}'::date-21); insert into sales_lines(ts,trade_date,venue_id,sales) values ('${mon}'::date-14+time '12:00','${mon}'::date-14,1,1400);
     insert into sales_lines(ts,trade_date,venue_id,sales) select '${mon}'::date-21+b*interval '30 min','${mon}'::date-21,1,500 from generate_series(16,29) b;
@@ -71,6 +90,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   assert.equal(x.days[0].sales, 1680); assert.equal(x.days[0].note, 'Footy'); await as(BOSS, `select roster_note('${mon}',0,'')`); assert.equal((await week(BOSS)).days[0].note, null);
   await assert.rejects(as(BOSS, `select roster_note('${mon}',900,'')`));
   await as(BOSS, `select log_view('roster-check')`); await as(NOBODY, `select log_view('x')`); assert.equal((await as(OWNER, 'select * from page_views')).length, 1);
+  await as(BOSS, `select roster_note('${mon}',10,'')`); assert.equal((await comb()).days[0].sales, 1540, 'one note moves every view'); await as(BOSS, `select roster_note('${mon}',0,'')`);
   // any day of the week finds its Monday; a week with nothing in it still answers
   assert.equal((await as(BOSS, `select roster_check('${mon}'::date+3) r`))[0].r.monday, mon);
   const e = (await as(BOSS, `select roster_check('${mon}'::date+70) r`))[0].r; assert(e.days.length === 7 && e.cost === 0 && e.days[0].shifts.length === 0);
@@ -87,6 +107,14 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   r = RC.check(day(flat, b => b >= 18 && b < 26 ? 400 : 200), rules); assert.match(r.tips[0].how, /extra 3-hour shift/);
   r = RC.check(day([...flat, ['D', '09:00', '15:00'], ['E', '11:00', '15:00'], ['F', '12:30', '15:00']], b => b >= 28 ? 40 : 290), rules);
   assert.equal(r.state, 'heavy'); assert.match(r.tips[0].how, /Try finishing D and E at 2pm instead of 3pm/, 'never below 3 hours, never the closers'); assert(!/F /.test(r.tips[0].how));
+  const sal = day([...flat, ['D', '09:00', '15:00'], ['E', '10:00', '15:00'], ['F', '12:30', '15:00']], b => b >= 28 ? 40 : 290); sal.shifts[3].fixed = true;
+  r = RC.check(sal, rules); assert.match(r.tips[0].how, /finishing E at 2pm/, 'moving a salaried hour saves nothing'); assert(!/D/.test(r.tips[0].how)); assert.equal(r.tips[0].hours, -1);
+  assert.equal(r.tips[0].sales, 80); assert(r.tips[0].each < r.tips[0].rest);
+  const txt = RC.message({ from: 'Al', lead: 'Kay', label: 'Kitchen', venue: 'Cafe', basis: 'food', week: 'x', figures: true, tips: r.tips.map(t => ({ ...t, day: 'Friday' })) });
+  assert.match(txt, /^Hi Kay\n\n.*One thing/s); assert.match(txt, /Friday 2pm to 3pm looks quiet\nWe'd expect about \$80 in food sales/); assert(!/wage|budget|guide|undefined|NaN/i.test(txt));
+  const two = RC.message({ from: 'Al', lead: 'Kay', label: 'Kitchen', venue: 'Cafe', week: 'x', figures: true, tips: ['Monday', 'Friday'].map(d => ({ ...r.tips[0], day: d })) });
+  assert.match(two, /Monday and Friday 2pm to 3pm look quiet/); assert.equal(two.match(/contracted hours/g).length, 1);
+  assert(!/\$/.test(RC.message({ from: 'Al', lead: 'Kay', label: 'Kitchen', venue: 'Cafe', week: 'x', figures: false, tips: r.tips })), 'no figures unless asked');
   r = RC.check(day(flat, b => b >= 28 ? 40 : 200), { ...rules, min_staff: 3 }); assert.equal(r.state, 'ok', 'never under the minimum');
   r = RC.check(day(flat, b => b === 22 ? 900 : 200), rules); assert.equal(r.state, 'ok', 'one odd half hour is noise');
   r = RC.check(day(flat, b => b >= 30 ? 0 : 200), rules); assert.equal(r.state, 'ok', 'close-down is not judged');

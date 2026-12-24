@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Roster Check</title>
-<!-- Holds no staff, pay or sales data. Everything comes from the database after sign-in,
+<!-- Holds no staff, pay, budget or sales data. Everything comes from the database after sign-in,
      and the database decides what each person may see. See docs/roster-check-plan.md. -->
 <style>
   :root{--ink:#141414;--paper:#f7f6f3;--card:#fff;--line:#e4e2dc;--dim:#6b6862;--red:#c8102e;--amber:#a85f0a;--teal:#2d6a6f;--bar:#b9b5ab}
@@ -58,6 +58,21 @@
   .shift{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
   .shift:last-child{border:0}
   .warn{background:#fbf0e2;border-color:#ecd3ae}
+  .views{display:flex;gap:4px;background:#eeece6;border-radius:12px;padding:4px;margin-bottom:12px}
+  .views button{flex:1;border:0;background:none;border-radius:9px;min-height:42px;font-weight:600;color:var(--dim)}
+  .views button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px #0002}
+  .scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:15px;font-variant-numeric:tabular-nums}
+  th{font-size:13px;color:var(--dim);font-weight:600}
+  th,td{padding:8px 0 8px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+  th:first-child,td:first-child{text-align:left;padding-left:0;white-space:normal}
+  tr:last-child td{border-bottom:0}
+  ul.plain{margin:0 0 12px;padding-left:20px} ul.plain li{margin-bottom:4px}
+  .case{display:block;margin-top:4px;font-size:14px;color:var(--dim)}
+  .buds{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+  textarea{width:100%;min-height:320px;border:1.5px solid var(--line);border-radius:10px;padding:12px;font:inherit;line-height:1.5;resize:vertical;background:#fff;color:var(--ink)}
+  label.tick{display:flex;align-items:center;gap:10px;min-height:40px;margin:0;font-size:16px;color:var(--ink)}
+  label.tick input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--ink)}
   label{display:block;margin-bottom:12px;font-size:14px;color:var(--dim)}
   label input{margin-top:4px;color:var(--ink);font-size:16px}
 </style>
@@ -102,6 +117,14 @@ const RC = (() => {
     const shifts = day.shifts.filter(s => !s.open).map((s, i) => ({ ...s, i, a: mins(s.from), z: mins(s.to) }));
     real.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "thin" ? -1 : 1) || (y.to - y.from) - (x.to - x.from));
 
+    // The case for each suggestion: what this stretch asks of each person, against the rest of the day
+    const why = (from, to) => {
+      let sales = 0, staff = 0, sales2 = 0, staff2 = 0, n = 0;
+      for (let b = rules.check_from; b < rules.check_to; b++) if (at[b]) {
+        if (b >= from && b < to) { sales += at[b].sales / 2; staff += at[b].staff; n++; } else { sales2 += at[b].sales / 2; staff2 += at[b].staff; }
+      }
+      return { from, to, sales, on: n ? staff / n : 0, each: staff ? sales * 2 / staff : 0, rest: staff2 ? sales2 * 2 / staff2 : 0 };
+    };
     real.forEach(r => {
       for (let b = r.from; b < r.to; b++) kinds[b] = r.kind;
       const a = r.from * 30, z = r.to * 30, when = clock(a) + " to " + clock(z);
@@ -117,24 +140,43 @@ const RC = (() => {
         else if (late.length) { how = "Keep " + moves(late, s => s.z, () => z, "until") + "."; late.forEach(s => taken.add(s.i)); }
         else how = "Everyone's already on, so keep breaks clear of this time and put your most experienced people on it.";
         if (r.to - r.from >= 6) how += " It's long enough for an extra 3-hour shift, if it's like this most weeks.";
-        tips.push({ kind: "thin", title: "Thin from " + when, how });
+        tips.push({ kind: "thin", when, title: "Thin from " + when, how, hours: early.length ? early.reduce((n, s) => n + (s.a - a) / 60, 0) : late.reduce((n, s) => n + (z - s.z) / 60, 0), ...why(r.from, r.to) });
       } else {
         const over = Math.max(1, Math.floor(Math.min(...inside.map(spare)) + 0.1));
         const most = Math.min(2, over);
         // Only shifts that finish around the quiet spell, still 3 hours or more afterwards, and never the closers
-        const trim = shifts.filter(s => free(s) && s.z - 60 >= a && s.z - 60 < z && s.z <= rules.check_to * 30 + 30 && s.z - s.a >= 240)
+        const trim = shifts.filter(s => free(s) && !s.fixed && s.z - 60 >= a && s.z - 60 < z && s.z <= rules.check_to * 30 + 30 && s.z - s.a >= 240)
           .sort((p, q) => p.z - q.z).slice(0, most);
-        const later = trim.length ? [] : shifts.filter(s => free(s) && s.a >= a && s.a + 60 <= z && s.z - s.a >= 240).slice(0, most);
+        const later = trim.length ? [] : shifts.filter(s => free(s) && !s.fixed && s.a >= a && s.a + 60 <= z && s.z - s.a >= 240).slice(0, most);
         let how;
         if (trim.length) how = "Try finishing " + moves(trim, s => s.z, s => s.z - 60) + ". Check contracted hours first.";
         else if (later.length) how = "Try starting " + moves(later, s => s.a, s => s.a + 60) + ". Check contracted hours first.";
         else how = "No easy hour to move. Good time for stock, cleaning or training.";
         trim.concat(later).forEach(s => taken.add(s.i));
-        tips.push({ kind: "heavy", title: "Quiet from " + when + ", about " + people(over) + " more than sales need", how });
+        tips.push({ kind: "heavy", title: "Quiet from " + when + ", about " + people(over) + " more than sales need", when, how, hours: -(trim.length + later.length), ...why(r.from, r.to) });
       }
     });
     const has = k => real.some(r => r.kind === k);
     return { state: has("thin") ? (has("heavy") ? "both" : "thin") : has("heavy") ? "heavy" : "ok", kinds, tips: tips.slice(0, 3) };
+  }
+
+  /* A message to the section head. Never mentions wages or budgets: that's the owner's side of it. */
+  function message(o) {
+    const money = n => "$" + (Math.round(n / 10) * 10).toLocaleString("en-AU"), what = o.basis === "food" ? "food sales" : "sales";
+    const note = " Check contracted hours first.";
+    const range = (g, f) => { const x = g.map(t => Math.round(f(t) / 10) * 10), lo = Math.min(...x), hi = Math.max(...x); return lo === hi ? money(lo) : money(lo) + " to " + money(hi); };
+    // The same stretch on several days is one point, not five
+    const groups = new Map();
+    o.tips.forEach(t => { const k = t.kind + t.when; groups.set(k, [...(groups.get(k) || []), t]); });
+    const lines = [...groups.values()].map(g => {
+      const t = g[0], many = g.length > 1, n = g.map(x => Math.round(x.on)), lo = Math.min(...n), hi = Math.max(...n), same = g.every(x => x.how === t.how);
+      return list(g.map(x => x.day)) + " " + t.when + (many ? " look " : " looks ") + (t.kind === "thin" ? "thin" : "quiet") + "\n" +
+        (o.figures ? "We'd expect about " + range(g, x => x.sales) + " in " + what + (many ? " each day" : "") + " with around " + (lo === hi ? lo : lo + " to " + hi) + " on. That's " + range(g, x => x.each) + " an hour each" + (t.rest ? ", against " + range(g, x => x.rest) + " for the rest of the day" : "") + ".\n" : "") +
+        (same ? t.how : g.map(x => x.day + ": " + x.how).join("\n")).split(note).join("");
+    });
+    return "Hi " + o.lead + "\n\nI've been through the " + o.venue + " " + o.label.toLowerCase() + " roster for " + o.week + ". " +
+      (lines.length === 1 ? "One thing is worth a look." : "A few things are worth a look.") + "\n\n" + lines.join("\n\n") +
+      "\n\n" + (o.tips.some(t => t.how.includes(note)) ? "Check contracted hours before you move anyone. " : "") + "It's based on the last couple of months, so if you know something it doesn't, tell me.\n\nCheers, " + o.from;
   }
 
   /* Old data gives confident wrong answers, so say so and hold the suggestions back. */
@@ -150,28 +192,43 @@ const RC = (() => {
   }
   const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
   const monday = d => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
-  return { check, stale, clock, addDays, monday };
+  return { check, message, stale, clock, addDays, monday };
 })();
 </script>
 
 <script id="demo">
 /* roster-check.html?demo shows made-up people and numbers, with no sign-in. */
-function demoWeek(mon) {
+const DEMO_TEAMS = [
+  { venue: 1, area: "FOH", label: "Front of house", lead: "Robin", email: null, basis: "all", budget: 16, rate: 22.5, rules: { thin_above: 200, heavy_below: 85, min_staff: 2, check_from: 16, check_to: 30 },
+    crew: { a: ["Sample A", "06:30", "14:30", 7.5], b: ["Sample B", "08:00", "16:00", 7.5], c: ["Sample C", "08:30", "15:00", 6], d: ["Sample D", "09:00", "16:00", 6.5], e: ["Sample E", "10:00", "15:00", 5], f: ["Sample F", "07:00", "15:00", 7.5], g: ["Sample G", "09:30", "14:30", 5], h: ["Sample H", "09:00", "15:00", 5.5] }, plan: ["abdf", "abdf", "abcdf", "abcdf", "abcdfh", "abcdefgh", "abcdegh"] },
+  { venue: 1, area: "Kitchen", label: "Kitchen", lead: "Sam", email: null, basis: "food", budget: 13, rate: 25, rules: { thin_above: 230, heavy_below: 75, min_staff: 2, check_from: 18, check_to: 28 },
+    crew: { a: ["Sample J", "06:30", "15:00", 8, true], b: ["Sample K", "07:00", "15:00", 7.5, true], c: ["Sample L", "07:00", "15:00", 7.5], d: ["Sample M", "09:00", "14:00", 5] }, plan: ["abc", "abc", "abcd", "abc", "abcd", "abcd", "abcd"] }];
+const DEMO_STATE = { notes: {}, target: { wage_pct: 30, other_pct: 1 } };
+function demoCall(name, args) {
+  const m = t => +t.slice(0, 2) * 60 + +t.slice(3), size = [.75, .74, 1, .92, 1.3, 1.75, 1.6];
   const shape = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,40,90,180,210,260,280,310,300,290,320,520,500,470,280,170,110,60,40];
-  const crew = { a: ["Sample A", "06:30", "14:30", 7.5], b: ["Sample B", "08:00", "16:00", 7.5], c: ["Sample C", "08:30", "15:00", 6], d: ["Sample D", "09:00", "16:00", 6.5], e: ["Sample E", "10:00", "15:00", 5], f: ["Sample F", "07:00", "15:00", 7.5], g: ["Sample G", "09:30", "14:30", 5], h: ["Sample H", "09:00", "15:00", 5.5] };
-  const plan = ["abdf", "abdf", "abcdf", "abcdf", "abcdfh", "abcdefgh", "abcdegh"], size = [.75, .74, 1, .92, 1.3, 1.75, 1.6];
-  const m = t => +t.slice(0, 2) * 60 + +t.slice(3);
-  const days = plan.map((p, i) => {
-    const note = demoWeek.notes[RC.addDays(mon, i)] || { pct: 0, note: null }, k = size[i] * (1 + note.pct / 100);
-    const shifts = [...p].map(x => crew[x]).map(([who, from, to, hours]) => ({ who, from, to, hours, open: false })).sort((x, y) => m(x.from) - m(y.from));
-    const slots = shape.map((s, b) => [b, Math.round(s * k), +shifts.reduce((n, s) => n + Math.max(0, Math.min(m(s.to), b * 30 + 30) - Math.max(m(s.from), b * 30)) / 30 * Math.min(1, s.hours / ((m(s.to) - m(s.from)) / 60)), 0).toFixed(2)]).filter(s => s[1] || s[2]);
-    const hours = shifts.reduce((n, s) => n + s.hours, 0);
-    return { day: RC.addDays(mon, i), sales: slots.reduce((n, s) => n + s[1], 0), days_used: 6, people: shifts.length, hours, cost: Math.round(hours * 30), cost_hidden: false, uncosted: 0, drafts: shifts.length, open: 0, pct: note.pct, note: note.note, special: null, slots, shifts };
-  });
-  const sum = f => days.reduce((n, d) => n + d[f], 0);
-  return { monday: mon, venue: "Demo cafe", area: "FOH", rules: { thin_above: 200, heavy_below: 85, min_staff: 2, check_from: 16, check_to: 30 }, sales_to: RC.addDays(mon, -1), roster_at: new Date().toISOString(), cost: sum("cost"), sales: sum("sales"), hours: sum("hours"), days };
+  const week = team => {
+    const days = team.plan.map((p, i) => {
+      const day = RC.addDays(args.p_monday, i), note = DEMO_STATE.notes[day] || { pct: 0, note: null }, k = size[i] * (1 + note.pct / 100), part = team.basis === "food" ? .72 : 1;
+      const shifts = [...p].map(x => team.crew[x]).map(([who, from, to, hours, fixed]) => ({ who, from, to, hours, open: false, fixed: !!fixed })).sort((x, y) => m(x.from) - m(y.from));
+      const slots = shape.map((s, b) => [b, Math.round(s * k * part), +shifts.reduce((n, s) => n + Math.max(0, Math.min(m(s.to), b * 30 + 30) - Math.max(m(s.from), b * 30)) / 30 * Math.min(1, s.hours / ((m(s.to) - m(s.from)) / 60)), 0).toFixed(2)]).filter(s => s[1] || s[2]);
+      const hours = shifts.reduce((n, s) => n + s.hours, 0);
+      return { day, sales: shape.reduce((n, s) => n + Math.round(s * k), 0), days_used: 6, people: shifts.length, hours, cost: Math.round(hours * team.rate), cost_hidden: false, uncosted: 0, drafts: 0, open: 0, pct: note.pct, note: note.note, special: null, slots, shifts };
+    });
+    const sum = f => days.reduce((n, d) => n + d[f], 0);
+    return { monday: args.p_monday, venue: "Demo cafe", area: team.area, team: { label: team.label, lead: team.lead, budget_pct: team.budget, sales_basis: team.basis }, rules: team.rules, sales_to: RC.addDays(args.p_monday, -1), roster_at: new Date().toISOString(), cost: sum("cost"), sales: sum("sales"), hours: sum("hours"), days };
+  };
+  if (name === "roster_teams_mine") return { owner: true, name: "Alex", teams: DEMO_TEAMS };
+  if (name === "roster_note") { DEMO_STATE.notes[args.p_day] = { pct: args.p_pct, note: args.p_note }; return null; }
+  if (name === "roster_budget") { DEMO_STATE.target = { wage_pct: args.p_wage, other_pct: args.p_other }; DEMO_TEAMS.forEach(t => { t.budget = args.p_teams[t.area]; }); return null; }
+  if (name === "roster_check") return week(DEMO_TEAMS.find(t => t.area === args.p_area));
+  if (name === "roster_combined") {
+    const w = DEMO_TEAMS.map(week);
+    return { monday: args.p_monday, venue: "Demo cafe", target: DEMO_STATE.target, sales_to: w[0].sales_to, roster_at: w[0].roster_at, sales: w[0].sales, uncosted: 0,
+      teams: DEMO_TEAMS.map((t, i) => ({ area: t.area, label: t.label, lead: t.lead, budget_pct: t.budget, cost: w[i].cost, hours: w[i].hours })),
+      days: w[0].days.map((d, i) => ({ day: d.day, sales: d.sales, special: null, cost: { FOH: d.cost, Kitchen: w[1].days[i].cost }, missing: [] })) };
+  }
 }
-demoWeek.notes = {};
 </script>
 
 <script id="page">
@@ -188,77 +245,159 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0)
 const money = n => "$" + Math.round(n).toLocaleString("en-AU");
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Hobart" }).format(new Date());
 const say = (d, o) => new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", ...o }).format(new Date(d + "T00:00:00Z"));
-let sb = null, data = null, open = null, week = RC.addDays(RC.monday(today()), 7), turn = 0;
+let sb = null, me = null, view = null, data = null, checks = {}, open = null, msg = null, week = RC.addDays(RC.monday(today()), 7), turn = 0;
+const teamOf = area => me.teams.find(t => t.area === area);
+const pct = (a, b) => b ? (a / b * 100).toFixed(1) + "%" : "–";
+const span = w => say(w, { day: "numeric", month: "short" }) + " to " + say(RC.addDays(w, 6), { day: "numeric", month: "short" });
 
 async function call(name, args) {
-  if (DEMO) {
-    if (name === "roster_note") demoWeek.notes[args.p_day] = { pct: args.p_pct, note: args.p_note };
-    return name === "roster_check" ? demoWeek(args.p_monday) : null;
-  }
+  if (DEMO) return demoCall(name, args);
   const { data: d, error } = await sb.rpc(name, args);
-  if (error) throw new Error(error.code === "42501" ? "Your sign-in doesn't have access to this team. Ask Adrian to add you." : "Couldn't load the roster. Check your connection and try again.");
+  if (error) throw new Error(error.code === "42501" ? "Your sign-in doesn't have access to this." : "Couldn't load the roster. Check your connection and try again.");
   return d;
 }
+const check = t => call("roster_check", { p_monday: week, p_venue: t.venue, p_area: t.area });
 
 async function load() {
   const mine = ++turn;
   if (!data) app.innerHTML = '<p class="dim">Loading…</p>';
-  try { const d = await call("roster_check", { p_monday: week }); if (mine !== turn) return; data = d; draw(); }
-  catch (e) { if (mine === turn) { data = null; app.innerHTML = nav() + '<div class="card warn">' + esc(e.message) + "</div>"; } }
+  try {
+    if (!me) { me = await call("roster_teams_mine", {}); if (!me.teams.length) throw new Error("Your sign-in isn't set up with a team yet."); view = me.owner && me.teams.length > 1 ? "all" : me.teams[0].area; }
+    let d, c = {};
+    if (view === "all") {
+      const all = await Promise.all([call("roster_combined", { p_monday: week, p_venue: me.teams[0].venue }), ...me.teams.map(check)]);
+      d = all[0]; me.teams.forEach((t, i) => { c[t.area] = all[i + 1]; });
+    } else { d = await check(teamOf(view)); c[view] = d; }
+    if (mine !== turn) return; data = d; checks = c; draw();
+  } catch (e) { if (mine === turn) { data = null; app.innerHTML = (me ? toggle() + nav() : "") + '<div class="card warn">' + esc(e.message) + "</div>"; } }
 }
 
-const nav = () => '<div class="nav"><button data-week="-7" aria-label="Week before">‹</button><b>' + say(week, { day: "numeric", month: "short" }) + " to " + say(RC.addDays(week, 6), { day: "numeric", month: "short" }) + '</b><button data-week="7" aria-label="Week after">›</button></div>';
+const toggle = () => { const v = (me.owner && me.teams.length > 1 ? [["all", "Everyone"]] : []).concat(me.teams.map(t => [t.area, t.lead])); return v.length < 2 ? "" : '<div class="views" role="group" aria-label="Whose view">' + v.map(([k, n]) => '<button data-view="' + esc(k) + '" aria-pressed="' + (k === view) + '">' + esc(n) + "</button>").join("") + "</div>"; };
+const nav = () => '<div class="nav"><button data-week="-7" aria-label="Week before">‹</button><b>' + span(week) + '</b><button data-week="7" aria-label="Week after">›</button></div>';
 const TAG = { ok: ["ok", "Looks right"], thin: ["thin", "Thin"], heavy: ["heavy", "Heavy"], empty: ["", "No shifts"], special: ["", "Check by hand"], unsure: ["", "Not enough history"] };
+const late = () => RC.stale(data, today(), Date.now());
+const tipsFor = area => { const c = checks[area]; return !c || RC.stale(c, today(), Date.now()).length ? [] : c.days.flatMap(d => RC.check(d, c.rules).tips.map(t => ({ ...t, day: say(d.day, { weekday: "long" }) }))); };
+const gap = (cost, guide) => { const g = cost - guide; return Math.abs(g) < 25 ? "on the guide" : money(Math.abs(g)) + (g > 0 ? " over" : " under"); };
 
 function draw() {
-  const late = RC.stale(data, today(), Date.now()), uncosted = data.days.reduce((n, d) => n + d.uncosted, 0);
-  let h = DEMO ? '<div class="card warn">Demo. The people and numbers here are made up.</div>' : "";
-  h += nav();
-  if (late.length) h += '<div class="card warn">' + late.map(esc).join(" ") + " Suggestions are off until it catches up.</div>";
-  h += '<div class="card"><div class="sum"><div><span>Rostered cost</span><b>' + money(data.cost || 0) + "</b></div>" +
-    (data.sales ? "<div><span>Of expected sales</span><b>" + (data.cost / data.sales * 100).toFixed(1) + "%</b></div>" : "") +
-    "<div><span>Hours</span><b>" + (+data.hours || 0) + '</b></div></div><p class="dim small" style="margin:10px 0 0">' + esc(data.venue) + " front of house, before super." +
-    (uncosted ? " " + uncosted + (uncosted === 1 ? " shift has" : " shifts have") + " no cost in Deputy, so the real figure is higher." : "") + "</p></div>";
-  data.days.forEach(d => {
-    const r = late.length && d.people ? { state: "off", kinds: {}, tips: [] } : RC.check(d, data.rules), on = open === d.day;
-    const tags = r.state === "both" ? ["thin", "heavy"] : r.state === "off" ? [] : [r.state];
-    h += '<section class="card day"><button data-day="' + d.day + '" aria-expanded="' + on + '"><span class="nm">' + say(d.day, { weekday: "long", day: "numeric", month: "short" }) + '</span><span class="fig">' +
-      (d.people ? (d.cost_hidden ? "Cost hidden, small team" : money(d.cost) + (d.sales ? ", " + (d.cost / d.sales * 100).toFixed(0) + "% of sales" : "")) + ", " + d.people + " on" : "Nobody rostered") +
-      (d.pct ? ", marked " + Math.abs(d.pct) + "% " + (d.pct > 0 ? "busier" : "quieter") : "") + '</span><span class="tags">' +
-      tags.map(t => '<span class="tag ' + TAG[t][0] + '">' + TAG[t][1] + "</span>").join("") + "</span></button>" + (on ? detail(d, r) : "") + "</section>";
+  let h = DEMO ? '<div class="card warn">Demo. The shifts and numbers here are made up.</div>' : "";
+  h += toggle() + nav();
+  if (late().length) h += '<div class="card warn">' + late().map(esc).join(" ") + " Suggestions are off until it catches up.</div>";
+  app.innerHTML = h + (view === "all" ? everyone() : team());
+}
+
+/* ---- everyone together: the owner's view ---- */
+function everyone() {
+  const d = data, t = d.target || { wage_pct: 30, other_pct: 0 }, cost = d.teams.reduce((n, x) => n + x.cost, 0), other = (d.sales || 0) * t.other_pct / 100, all = cost + other;
+  let h = '<div class="card"><div class="sum"><div><span>Wages</span><b>' + money(all) + "</b></div><div><span>Of expected sales</span><b>" + pct(all, d.sales) + "</b></div><div><span>Target</span><b>" + t.wage_pct + "%</b></div></div>" +
+    (d.sales ? '<p class="small" style="margin:10px 0 0">' + esc(cap(gap(all, d.sales * t.wage_pct / 100).replace("guide", "target"))) + ", on " + money(d.sales) + " expected.</p>" : "") +
+    (d.uncosted ? '<p class="small" style="margin:6px 0 0">' + d.uncosted + (d.uncosted === 1 ? " shift has" : " shifts have") + " no cost in Deputy, so the real figure is higher.</p>" : "") +
+    '<div class="scroll"><table><thead><tr><th>Team</th><th>Cost</th><th>Of sales</th><th>Guide</th><th></th></tr></thead><tbody>' +
+    d.teams.map(x => "<tr><td>" + esc(x.label) + "</td><td>" + money(x.cost) + "</td><td>" + pct(x.cost, d.sales) + "</td><td>" + (x.budget_pct == null ? "–" : +x.budget_pct + "%") + "</td><td>" + (x.budget_pct == null || !d.sales ? "" : gap(x.cost, d.sales * x.budget_pct / 100)) + "</td></tr>").join("") +
+    (t.other_pct ? "<tr><td>Leave and school</td><td>" + money(other) + "</td><td>" + +t.other_pct + "%</td><td>" + +t.other_pct + '%</td><td class="dim">allowance</td></tr>' : "") + '</tbody></table></div><p class="dim small" style="margin:8px 0 0">' + esc(d.venue) + ", before super.</p></div>";
+  me.teams.forEach(x => {
+    const tips = tipsFor(x.area), c = checks[x.area], none = !c.days.some(y => y.people);
+    h += '<div class="card"><h2 style="margin-top:0">Worth raising with ' + esc(x.lead) + "</h2>" + (msg && msg.area === x.area ? composer() :
+      tips.length ? '<ul class="plain">' + tips.map(p => "<li>" + esc(p.day) + ": " + esc(p.title[0].toLowerCase() + p.title.slice(1)) + "</li>").join("") + '</ul><button class="btn main" data-msg="' + esc(x.area) + '">Write to ' + esc(x.lead) + "</button>"
+      : '<p class="small dim" style="margin:0">' + (late().length ? "Waiting on up-to-date figures." : none ? "No roster for this week yet." : "Nothing stands out this week.") + "</p>") + "</div>";
   });
-  app.innerHTML = h;
+  h += '<div class="card"><h2 style="margin-top:0">Day by day</h2><div class="scroll"><table><thead><tr><th>Day</th><th>Sales</th>' + d.teams.map(x => "<th>" + esc(x.lead) + "</th>").join("") + "<th>Both</th></tr></thead><tbody>" +
+    d.days.map(y => { const c = d.teams.reduce((n, x) => n + (y.cost[x.area] || 0), 0), part = y.missing.length; return "<tr><td>" + say(y.day, { weekday: "short", day: "numeric" }) + "</td><td>" + (y.sales ? money(y.sales) : "–") + "</td>" + d.teams.map(x => "<td>" + (y.cost[x.area] ? money(y.cost[x.area]) : "–") + "</td>").join("") + "<td>" + (part ? "–" : pct(c, y.sales)) + "</td></tr>" + (y.special ? '<tr><td colspan="' + (3 + d.teams.length) + '" class="dim small">' + esc(y.special) + ", so expected sales are a guess.</td></tr>" : ""); }).join("") +
+    "</tbody></table></div></div>";
+  h += '<div class="card"><h2 style="margin-top:0">Split the target</h2><form id="bud"><div class="buds">' +
+    '<label>Whole venue %<input name="wage" type="number" step="0.5" min="0" max="100" inputmode="decimal" required value="' + +t.wage_pct + '"></label>' +
+    d.teams.map(x => "<label>" + esc(x.label) + ' %<input data-area="' + esc(x.area) + '" type="number" step="0.5" min="0" max="100" inputmode="decimal" required value="' + (x.budget_pct == null ? "" : +x.budget_pct) + '"></label>').join("") +
+    '<label>Leave and school %<input name="other" type="number" step="0.5" min="0" max="100" inputmode="decimal" required value="' + +t.other_pct + '"></label></div><p class="small" id="adds" style="margin:0 0 12px"></p><button class="btn main">Save split</button></form><p class="dim small" style="margin:10px 0 0">Only you see these. The whole-venue number is the one that counts.</p></div>';
+  setTimeout(adds, 0);
+  return h;
+}
+const cap = s => s[0].toUpperCase() + s.slice(1);
+function readBudget() { const f = $("bud"), v = e => parseFloat(e.value); const teams = {}; f.querySelectorAll("[data-area]").forEach(e => { teams[e.dataset.area] = v(e); }); return { wage: v(f.wage), other: v(f.other), teams }; }
+function adds() {
+  if (!$("bud")) return; const b = readBudget(), sum = Object.values(b.teams).reduce((n, x) => n + x, b.other), off = +(sum - b.wage).toFixed(2), rest = data.sales ? Object.entries(b.teams).map(([a, p]) => esc(teamOf(a).label) + " " + money(data.sales * p / 100)).join(", ") + " this week." : "";
+  $("adds").innerHTML = isNaN(off) ? "Fill in each number to see if it adds up." : off === 0 ? "Adds up to " + b.wage + "%. " + rest : "Adds up to " + +sum.toFixed(2) + "%, " + Math.abs(off) + (off > 0 ? " over" : " short of") + " the target.";
+}
+
+/* ---- one team: what that person would see ---- */
+function team() {
+  const d = data, me2 = d.team || { label: view, lead: view }, tips = tipsFor(view), uncosted = d.days.reduce((n, x) => n + x.uncosted, 0), stop = late().length;
+  let h = '<div class="card"><div class="sum"><div><span>Rostered cost</span><b>' + money(d.cost || 0) + "</b></div>" +
+    (d.sales ? "<div><span>Of expected sales</span><b>" + pct(d.cost, d.sales) + "</b></div>" : "") + "<div><span>Hours</span><b>" + (+d.hours || 0) + '</b></div></div><p class="dim small" style="margin:10px 0 0">' + esc(d.venue) + " " + esc(me2.label.toLowerCase()) + ", before super." +
+    (uncosted ? " " + uncosted + (uncosted === 1 ? " shift has" : " shifts have") + " no cost in Deputy, so the real figure is higher." : "") + "</p>" +
+    (me2.budget_pct != null && d.sales ? '<p class="small" style="margin:6px 0 0">Guide is ' + +me2.budget_pct + "% or " + money(d.sales * me2.budget_pct / 100) + ", so this is " + gap(d.cost, d.sales * me2.budget_pct / 100) + "." + (me.owner ? ' <span class="dim">Only you see this line.</span>' : "") + "</p>" : "") + "</div>";
+  if (me.owner && tips.length) h += '<div class="card">' + (msg && msg.area === view ? composer() : '<button class="btn main" style="width:100%" data-msg="' + esc(view) + '">Write to ' + esc(me2.lead) + "</button>") + "</div>";
+  d.days.forEach(x => {
+    const r = stop && x.people ? { state: "off", kinds: {}, tips: [] } : RC.check(x, d.rules), on = open === x.day;
+    const tags = r.state === "both" ? ["thin", "heavy"] : r.state === "off" ? [] : [r.state];
+    h += '<section class="card day"><button data-day="' + x.day + '" aria-expanded="' + on + '"><span class="nm">' + say(x.day, { weekday: "long", day: "numeric", month: "short" }) + '</span><span class="fig">' +
+      (x.people ? (x.cost_hidden ? "Cost hidden, small team" : money(x.cost) + (x.sales ? ", " + (x.cost / x.sales * 100).toFixed(0) + "% of sales" : "")) + ", " + x.people + " on" : "Nobody rostered") +
+      (x.pct ? ", marked " + Math.abs(x.pct) + "% " + (x.pct > 0 ? "busier" : "quieter") : "") + '</span><span class="tags">' +
+      tags.map(t => '<span class="tag ' + TAG[t][0] + '">' + TAG[t][1] + "</span>").join("") + "</span></button>" + (on ? detail(x, r) : "") + "</section>";
+  });
+  return h;
 }
 
 function detail(d, r) {
+  const what = data.team && data.team.sales_basis === "food" ? "food sales" : "sales";
   let h = '<div class="body">';
   if (d.special) h += "<h2>" + esc(d.special) + '</h2><p class="small" style="margin:0">Normal weeks don\'t tell us much about a day like this, so there are no suggestions. The chart shows a usual ' + say(d.day, { weekday: "long" }) + ".</p>";
   else if (r.state === "unsure") h += '<h2>Suggestions</h2><p class="small" style="margin:0">There isn\'t enough normal sales history for this day yet.</p>';
-  else if (r.tips.length) h += '<h2>Worth a look</h2><ul class="tips">' + r.tips.map(t => '<li class="' + t.kind + '"><b>' + esc(t.title) + "</b>" + esc(t.how) + "</li>").join("") + "</ul>";
-  else if (r.state === "ok") h += "<h2>Suggestions</h2><p class=\"small\" style=\"margin:0\">Cover lines up with expected sales. Nothing to change.</p>";
+  else if (r.tips.length) h += '<h2>Worth a look</h2><ul class="tips">' + r.tips.map(t => '<li class="' + t.kind + '"><b>' + esc(t.title) + "</b>" + esc(t.how) + '<span class="case">' + money(t.each) + " an hour each" + (t.rest ? ", against " + money(t.rest) + " the rest of the day" : "") + ".</span></li>").join("") + "</ul>";
+  else if (r.state === "ok") h += "<h2>Suggestions</h2><p class=\"small\" style=\"margin:0\">Cover lines up with expected " + what + ". Nothing to change.</p>";
   if (d.slots.length) {
     const top = Math.max(1, ...d.slots.map(s => s[1])), lo = Math.min(...d.slots.map(s => s[0])), hi = Math.max(...d.slots.map(s => s[0])), by = Object.fromEntries(d.slots.map(s => [s[0], s]));
-    h += '<h2>Expected sales, and people on</h2><div role="group" aria-label="Expected sales and people on by half hour"><div class="chart">';
+    h += "<h2>Expected " + what + ', and people on</h2><div role="group" aria-label="Expected ' + what + ' and people on by half hour"><div class="chart">';
     for (let b = lo; b <= hi; b++) {
       const [, s, n] = by[b] || [b, 0, 0], k = r.kinds[b] || "", t = RC.clock(b * 30);
       h += '<div class="slot ' + k + '" title="' + t + ": " + money(s) + " expected, " + n.toFixed(1) + ' on"><div class="up"><i style="height:' + Math.round(s / top * 100) + '%"></i></div><div class="n">' + Math.round(n) + '</div><div class="t">' + (b % 4 ? "" : t) + "</div></div>";
     }
-    h += '</div></div><p class="dim small" style="margin:6px 0 0">Bars are expected sales each half hour' + (d.sales ? ", " + money(d.sales) + " for the day" : "") + ". The number under each is people on, with breaks averaged out.</p>";
+    h += '</div></div><p class="dim small" style="margin:6px 0 0">Bars are expected ' + what + " each half hour" + (d.sales ? ". The whole day is " + money(d.sales) : "") + ". The number under each is people on, with breaks averaged out.</p>";
   }
   h += '<h2>Busier or quieter than usual?</h2><div class="pick">' + [-30, -20, -10, 0, 10, 20, 30, 50].map(p => '<button data-pct="' + p + '" aria-pressed="' + (p === d.pct) + '">' + (p ? (p > 0 ? "+" : "−") + Math.abs(p) + "%" : "Usual") + "</button>").join("") +
-    '</div><div class="row"><input id="note" maxlength="200" aria-label="Why" placeholder="Why? Event, school holidays…" value="' + esc(d.note) + '"><button class="btn" data-save>Save</button></div>';
+    '</div><div class="row"><input id="note" maxlength="200" aria-label="Why" placeholder="Why? Event, holidays" value="' + esc(d.note) + '"><button class="btn" data-save>Save</button></div>';
   if (d.shifts.length) h += "<h2>Shifts</h2>" + d.shifts.map(s => '<div class="shift"><span>' + (s.open ? "Open shift" : esc(s.who)) + "</span><span>" + RC.clock(+s.from.slice(0, 2) * 60 + +s.from.slice(3)) + " to " + RC.clock(+s.to.slice(0, 2) * 60 + +s.to.slice(3)) + "</span></div>").join("");
   return h + "</div>";
 }
 
+/* ---- the message to the section head ---- */
+const written = () => { const c = checks[msg.area], t = teamOf(msg.area); return RC.message({ lead: t.lead, label: t.label, venue: c.venue, basis: c.team.sales_basis, week: span(week), from: me.name, figures: msg.figures, tips: tipsFor(msg.area).filter((x, i) => !msg.skip.has(i)) }); };
+function composer() {
+  const t = teamOf(msg.area), c = checks[msg.area], tips = tipsFor(msg.area), hrs = tips.reduce((n, x, i) => n + (msg.skip.has(i) ? 0 : x.hours), 0), worth = c.hours ? hrs * c.cost / c.hours : 0;
+  return '<h2 style="margin-top:0">Message to ' + esc(t.lead) + "</h2>" + tips.map((x, i) => '<label class="tick"><input type="checkbox" data-tip="' + i + '"' + (msg.skip.has(i) ? "" : " checked") + "><span>" + esc(x.day) + ", " + esc(x.when) + ", " + (x.kind === "thin" ? "thin" : "quiet") + "</span></label>").join("") +
+    '<label class="tick"><input type="checkbox" data-figures' + (msg.figures ? " checked" : "") + '><span>Include the sales figures behind it</span></label><textarea id="text" aria-label="Message">' + esc(msg.text) + "</textarea>" +
+    '<div class="row"><button class="btn main" data-copy>Copy</button><button class="btn" data-mail>Email</button><button class="btn" data-close>Close</button></div>' +
+    '<p class="dim small" style="margin:10px 0 0">Only you see this: ' + (Math.round(hrs * 4) ? "the hours it moves come to about " + money(Math.abs(worth)) + (hrs < 0 ? " saved" : " extra") + " for the week, at the team's average rate." : "it doesn't add or take any hours overall.") + " Wages and budgets aren't in the message.</p>";
+}
+
+app.addEventListener("input", e => { if (e.target.id === "text") msg.text = e.target.value; if (e.target.closest("#bud")) adds(); });
+app.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.tip === undefined && t.dataset.figures === undefined) return;
+  if (t.dataset.figures !== undefined) msg.figures = t.checked; else t.checked ? msg.skip.delete(+t.dataset.tip) : msg.skip.add(+t.dataset.tip);
+  const back = t.dataset.figures !== undefined ? "[data-figures]" : '[data-tip="' + t.dataset.tip + '"]';
+  msg.text = written(); draw(); app.querySelector(back).focus();
+});
+app.addEventListener("submit", async e => {
+  if (e.target.id !== "bud") return; e.preventDefault(); const b = readBudget(), btn = e.target.querySelector("button"); btn.disabled = true;
+  try { await call("roster_budget", { p_wage: b.wage, p_other: b.other, p_teams: b.teams, p_venue: me.teams[0].venue }); await load(); }
+  catch (err) { btn.disabled = false; alert("That didn't save. Check your connection and try again."); }
+});
 app.addEventListener("click", async e => {
-  const b = e.target.closest("button"); if (!b) return;
-  if (b.dataset.week) { week = RC.addDays(week, +b.dataset.week); open = null; data = null; return load(); }
-  if (b.dataset.day) { open = open === b.dataset.day ? null : b.dataset.day; draw(); app.querySelector('[data-day="' + b.dataset.day + '"]').focus(); return; }
-  if (b.dataset.pct !== undefined || "save" in b.dataset) {
-    const d = data.days.find(x => x.day === open), pct = b.dataset.pct !== undefined ? +b.dataset.pct : d.pct;
+  const b = e.target.closest("button"); if (!b) return; const s = b.dataset;
+  if (s.view) { view = s.view; open = msg = data = null; await load(); const k = app.querySelector('[data-view="' + view + '"]'); if (k) k.focus(); return; }
+  if (s.week) { week = RC.addDays(week, +s.week); open = msg = data = null; return load(); }
+  if (s.day) { open = open === s.day ? null : s.day; draw(); app.querySelector('[data-day="' + s.day + '"]').focus(); return; }
+  if (s.msg) { msg = { area: s.msg, skip: new Set(), figures: true, text: "" }; msg.text = written(); draw(); $("text").scrollIntoView({ block: "center" }); return; }
+  if ("close" in s) { msg = null; return draw(); }
+  if ("copy" in s) {
+    try { await navigator.clipboard.writeText(msg.text); } catch (err) { $("text").select(); document.execCommand("copy"); }
+    b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 2000); return;
+  }
+  if ("mail" in s) { const t = teamOf(msg.area); location.href = "mailto:" + encodeURIComponent(t.email || "").replace("%40", "@") + "?subject=" + encodeURIComponent(t.label + " roster, " + span(week)) + "&body=" + encodeURIComponent(msg.text.replace(/\n/g, "\r\n")); return; }
+  if (s.pct !== undefined || "save" in s) {
+    const d = data.days.find(x => x.day === open), n = s.pct !== undefined ? +s.pct : d.pct;
     b.disabled = true;
-    try { await call("roster_note", { p_day: open, p_pct: pct, p_note: $("note").value }); await load(); }
+    try { await call("roster_note", { p_day: open, p_pct: n, p_note: $("note").value, p_venue: teamOf(view).venue }); msg = null; await load(); }
     catch (err) { b.disabled = false; alert("That didn't save. Check your connection and try again."); }
   }
 });
@@ -278,9 +417,9 @@ $("refresh").onclick = async () => {
 };
 $("out").onclick = () => sb.auth.signOut();
 
-function signIn(msg) {
-  $("refresh").hidden = $("out").hidden = true; data = null; turn++;
-  app.innerHTML = '<form class="card" id="f"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="pw" type="password" autocomplete="current-password" required></label>' + (msg ? '<p class="small" style="color:var(--red)">' + esc(msg) + "</p>" : "") + '<button class="btn main">Sign in</button></form>';
+function signIn(why) {
+  $("refresh").hidden = $("out").hidden = true; data = me = msg = open = null; turn++;
+  app.innerHTML = '<form class="card" id="f"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="pw" type="password" autocomplete="current-password" required></label>' + (why ? '<p class="small" style="color:var(--red)">' + esc(why) + "</p>" : "") + '<button class="btn main">Sign in</button></form>';
   $("f").onsubmit = async e => {
     e.preventDefault(); const f = e.target; f.querySelector("button").disabled = true;
     const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.pw.value });
