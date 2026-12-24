@@ -28,13 +28,13 @@ She still builds and changes the roster in Deputy. Roster Check only reads it.
 | She sees | She doesn't see |
 |---|---|
 | Cambridge front of house shifts | Kitchen shifts or costs |
-| Total rostered cost for her team, by day and week | Any one person's rate or shift cost |
+| Total rostered cost for her team in dollars, by day and week | Any one person's rate or shift cost |
 | Her team's cost as a share of expected sales | Whole-company wages |
 | Expected Cambridge sales by half hour | Luma or Glenorchy |
 
 These limits have to be enforced in the database, not just hidden on the page. The page asks for totals and only ever receives totals.
 
-**Known gap:** if only one or two people are on, a total can give away a rate. So cost is shown by day and week, never by half hour. On a day with fewer than three people, only the week total shows. Someone determined could still work out a rate by moving a shift and comparing totals. If that isn't acceptable, show wage percentage bands instead of dollars.
+**Known gap:** if only one or two people are on, a total can give away a rate. So cost is shown by day and week, never by half hour. On a day with fewer than three people, only the week total shows. Someone determined could still work out a rate by moving a shift and comparing totals. The owner has accepted that for the trial. If it becomes a problem, switch to wage percentage bands.
 
 ## How the checks work
 
@@ -110,11 +110,10 @@ Each step has to pass its check before the next one starts.
 
 ## Decisions needed
 
-1. Team cost in dollars, or only as a share of sales?
-2. Does she see actual sales, or only busy and quiet levels?
-3. Minimum people at open and close at Cambridge, and how much time to allow for cleaning, stock and training?
+1. Does she see actual sales, or only busy and quiet levels?
+2. Minimum people at open and close at Cambridge, and how much time to allow for cleaning, stock and training?
 
-**Decided 24 December 2026:** the manager's view covers Cambridge front of house only, so that's also where the trial runs.
+**Decided 24 December 2026:** the manager's view covers Cambridge front of house only, so that's also where the trial runs. Team cost shows in dollars, by day and week.
 
 ## Risks
 
