@@ -1,6 +1,6 @@
 # Roster Check: build plan
 
-Status: plan only, nothing built yet. Written 24 December 2026.
+Status: built and tested on the `roster-check` branch, 24 December 2026. **Nothing is live.** The database, scripts and page still have to be installed, and it has never run on real rosters.
 
 This repo is public, so this file holds no staff names, pay, sales figures or access details. Keep it that way.
 
@@ -38,7 +38,7 @@ These limits have to be enforced in the database, not just hidden on the page. T
 
 ## How the checks work
 
-**Expected sales.** The middle value of the last eight same weekdays, for each half hour. A single freak day can't skew it. Days when the sales feed dropped out are left out, because their sales land in one lump. Public holidays are left out too.
+**Expected sales.** The last eight normal same weekdays, minus the best and worst, averaged for each half hour. A single freak day can't skew it. (The middle value was tried first, but it came out low every time.) Days when the sales feed dropped out are left out, because their sales land in one lump. Public holidays are left out too.
 
 **Her own knowledge.** History doesn't know about school holidays, events or the weather. She can mark a day busier or quieter by a percentage, with a short note. The tool then keeps score of how those calls turned out.
 
@@ -65,9 +65,11 @@ These come from how the venues really run, and matter more than the maths.
 |---|---|
 | Sales history in the private database | Built. Needs to be up to date before this can rely on it |
 | Private roster table | Built, empty, owner access only |
-| Script that pulls rosters from Deputy: last week, this week, next two | Written and tested on made-up shifts. Not installed or run on live data |
+| Script that pulls rosters from Deputy: last week, this week, next four | `apps-script/sales-feed/deputy-rosters.gs`. Tested on made-up shifts. Not installed |
+| Refresh button | `apps-script/sales-feed/roster-refresh.gs`. Tested on made-up shifts. Not installed |
+| Access limits, forecast and totals | `supabase/roster-check.sql`. Tested in a throwaway database. Not applied |
 | Sign-in and roles | Tables exist. No logins created yet |
-| Roster Check page | Not started |
+| Roster Check page | `roster-check.html`. Add `?demo` to the address to see it with made-up data |
 
 ## Build steps
 
@@ -100,6 +102,25 @@ Each step has to pass its check before the next one starts.
 - *Check:* did it change any rosters, and was service better or worse? If suggestions are mostly ignored, fix the rules or stop.
 
 **6. Widen it**, only if the trial earns it: other venues, then kitchen.
+
+## Installing it
+
+1. Find out why the sales and timesheet feeds stopped, and get them running.
+2. Add `deputy-rosters.gs` to the Sales Feed project and run `inspectRosters`. It writes nothing. The "Future shifts" line in the log answers the big question: `draft` is how many unpublished shifts came through, `draftCosted` is how many had a cost. **If either is zero while there's an unpublished roster in Deputy, stop here.**
+3. Run `pushRosters`, compare a week with Deputy, then run `installRosterTrigger`.
+4. Apply `supabase/roster-check.sql`.
+5. The owner creates the two logins in Supabase, then adds them to `app_users`, and the manager to `team_access` (venue 1, area FOH). Don't add her to `user_venues`.
+6. Enter the thresholds in `roster_rules`. They come from real takings, so they don't go in this repo.
+7. Deploy `roster-refresh.gs` and put its address in the page.
+8. Sign in as the manager and check that kitchen, Luma, Glenorchy and single-shift costs are all out of reach. Then merge the branch.
+
+Tests: `node tests/test-roster-scripts.js` and `node tests/test-roster-check.mjs` (needs `npm i @electric-sql/pglite`).
+
+## Limits to know about
+
+- Deputy doesn't say when breaks fall, so they're spread evenly across each shift.
+- It doesn't know who is experienced or junior, or anyone's contracted hours. It reminds her to check instead.
+- It leans on the last couple of months, so it runs low when trade is climbing, such as the weeks before Christmas. That's what the busier button is for.
 
 ## Not in this version
 

@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Roster Check</title>
+<!-- Holds no staff, pay or sales data. Everything comes from the database after sign-in,
+     and the database decides what each person may see. See docs/roster-check-plan.md. -->
+<style>
+  :root{--ink:#141414;--paper:#f7f6f3;--card:#fff;--line:#e4e2dc;--dim:#6b6862;--red:#c8102e;--amber:#a85f0a;--teal:#2d6a6f;--bar:#b9b5ab}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  button,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+  header{background:var(--ink);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+  header h1{font-size:17px;margin:0;font-weight:600;flex:1}
+  header button{background:none;border:1px solid #6b6862;border-radius:8px;color:#fff;font-size:14px;padding:8px 12px;min-height:40px}
+  .wrap{max-width:680px;margin:0 auto;padding:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:12px}
+  .dim{color:var(--dim)} .small{font-size:14px}
+  .nav{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+  .nav b{flex:1;text-align:center}
+  .nav button,.btn{background:#fff;border:1.5px solid var(--line);border-radius:10px;min-height:44px;padding:8px 14px;font-weight:600}
+  .btn.main{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .btn:disabled{opacity:.5}
+  .sum{display:flex;gap:16px 22px;flex-wrap:wrap}
+  .sum div span{display:block;font-size:14px;color:var(--dim)}
+  .sum div b{font-size:24px;font-variant-numeric:tabular-nums}
+  .day{padding:0;overflow:hidden}
+  .day>button{width:100%;text-align:left;background:none;border:0;padding:14px 16px;display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center}
+  .day .nm{font-weight:600}
+  .day .fig{font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .tags{display:flex;gap:6px;justify-content:flex-end;grid-row:1/3;grid-column:2}
+  .tag{font-size:13px;font-weight:600;border-radius:99px;padding:4px 10px;background:#eeece6;color:var(--dim);white-space:nowrap}
+  .tag.thin{background:#fbe9ec;color:var(--red)} .tag.heavy{background:#fbf0e2;color:var(--amber)} .tag.ok{background:#e6f0f0;color:var(--teal)}
+  .body{padding:0 16px 16px;border-top:1px solid var(--line)}
+  h2{font-size:15px;margin:18px 0 8px}
+  ul.tips{margin:0;padding:0;list-style:none}
+  ul.tips li{padding:10px 12px;border-radius:10px;margin-bottom:8px;background:#f4f2ed}
+  ul.tips li.thin{background:#fbe9ec} ul.tips li.heavy{background:#fbf0e2}
+  ul.tips b{display:block}
+  .chart{display:flex;gap:2px;align-items:stretch}
+  .slot{flex:1;min-width:0;text-align:center;font-size:12px;font-variant-numeric:tabular-nums;color:var(--dim)}
+  .slot .up{height:96px;display:flex;align-items:flex-end}
+  .slot .up i{display:block;width:100%;background:var(--bar);border-radius:3px 3px 0 0}
+  .slot .n{padding:5px 0;background:#f4f2ed;color:var(--ink);font-weight:600}
+  .slot.thin .up i{background:var(--red)} .slot.thin .n{background:#fbe9ec;color:var(--red)}
+  .slot.heavy .up i{background:#d9973f} .slot.heavy .n{background:#fbf0e2;color:var(--amber)}
+  .slot .t{height:18px;padding-top:3px;white-space:nowrap;display:flex;justify-content:center}
+  .pick{display:flex;gap:6px;flex-wrap:wrap}
+  .pick button{min-height:44px;min-width:52px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:#fff;font-weight:600;font-size:15px}
+  .pick button[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+  input{width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff}
+  .row{display:flex;gap:8px;margin-top:8px}
+  .row input{flex:1}
+  .shift{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  .shift:last-child{border:0}
+  .warn{background:#fbf0e2;border-color:#ecd3ae}
+  label{display:block;margin-bottom:12px;font-size:14px;color:var(--dim)}
+  label input{margin-top:4px;color:var(--ink);font-size:16px}
+</style>
+</head>
+<body>
+<header><h1>Roster Check</h1><button id="refresh" hidden>Refresh</button><button id="out" hidden>Sign out</button></header>
+<main class="wrap" id="app" aria-live="polite"></main>
+
+<script id="engine">
+/* Works out what is thin or heavy and what to try. No page, no network: tests run this block alone. */
+const RC = (() => {
+  const mins = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const clock = m => { const h = Math.floor(m / 60), x = m % 60, s = h % 12 || 12; return s + (x ? ":" + String(x).padStart(2, "0") : "") + (h < 12 ? "am" : "pm"); };
+  const list = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1];
+  // "Ann and Bo at 2pm instead of 3pm, and Cy at 2:30pm instead of 3:30pm"
+  const moves = (shifts, now, then, word = "at") => {
+    const by = new Map();
+    shifts.forEach(s => { const k = word + " " + clock(then(s)) + " instead of " + clock(now(s)); by.set(k, [...(by.get(k) || []), s.who]); });
+    return [...by].map(([k, who]) => list(who) + " " + k).join(", and ");
+  };
+  const people = n => n === 1 ? "1 person" : n + " people";
+
+  function check(day, rules) {
+    const none = (state) => ({ state, kinds: {}, tips: [] });
+    if (!day.people) return none("empty");
+    if (day.special) return none("special");
+    if (!rules || day.days_used < 4) return none("unsure");
+    const at = {}, kinds = {}, target = (rules.thin_above + rules.heavy_below) / 2;
+    day.slots.forEach(([b, sales, staff]) => { at[b] = { sales: sales * 2, staff }; });
+    const spare = s => s.staff - Math.max(rules.min_staff, s.sales / target);
+    const runs = [];
+    let run = null;
+    for (let b = rules.check_from; b <= rules.check_to; b++) {
+      const s = b < rules.check_to ? at[b] : null;
+      const kind = !s ? "" : s.sales > rules.thin_above * s.staff ? "thin" : s.sales < rules.heavy_below * s.staff && spare(s) >= 0.9 ? "heavy" : "";
+      if (run && run.kind === kind) run.to = b + 1;
+      else { if (run) runs.push(run); run = kind ? { kind, from: b, to: b + 1 } : null; }
+    }
+    // One odd half hour is noise. An hour or more is worth a look.
+    const real = runs.filter(r => r.to - r.from >= 2);
+    const taken = new Set(), tips = [];
+    const shifts = day.shifts.filter(s => !s.open).map((s, i) => ({ ...s, i, a: mins(s.from), z: mins(s.to) }));
+    real.sort((x, y) => (x.kind === y.kind ? 0 : x.kind === "thin" ? -1 : 1) || (y.to - y.from) - (x.to - x.from));
+
+    real.forEach(r => {
+      for (let b = r.from; b < r.to; b++) kinds[b] = r.kind;
+      const a = r.from * 30, z = r.to * 30, when = clock(a) + " to " + clock(z);
+      const inside = []; for (let b = r.from; b < r.to; b++) inside.push(at[b]);
+      const free = s => !taken.has(s.i);
+      if (r.kind === "thin") {
+        const short = Math.max(1, Math.round(Math.max(...inside.map(s => s.sales / rules.thin_above - s.staff))));
+        // Move an hour before adding a body
+        const early = shifts.filter(s => free(s) && s.a > a && s.a <= a + 60).sort((p, q) => p.a - q.a).slice(0, short);
+        const late = shifts.filter(s => free(s) && s.z < z && s.z >= z - 60).sort((p, q) => q.z - p.z).slice(0, short);
+        let how;
+        if (early.length) { how = "Start " + moves(early, s => s.a, () => a) + "."; early.forEach(s => taken.add(s.i)); }
+        else if (late.length) { how = "Keep " + moves(late, s => s.z, () => z, "until") + "."; late.forEach(s => taken.add(s.i)); }
+        else how = "Everyone's already on, so keep breaks clear of this time and put your most experienced people on it.";
+        if (r.to - r.from >= 6) how += " It's long enough for an extra 3-hour shift, if it's like this most weeks.";
+        tips.push({ kind: "thin", title: "Thin from " + when, how });
+      } else {
+        const over = Math.max(1, Math.floor(Math.min(...inside.map(spare)) + 0.1));
+        const most = Math.min(2, over);
+        // Only shifts that finish around the quiet spell, still 3 hours or more afterwards, and never the closers
+        const trim = shifts.filter(s => free(s) && s.z - 60 >= a && s.z - 60 < z && s.z <= rules.check_to * 30 + 30 && s.z - s.a >= 240)
+          .sort((p, q) => p.z - q.z).slice(0, most);
+        const later = trim.length ? [] : shifts.filter(s => free(s) && s.a >= a && s.a + 60 <= z && s.z - s.a >= 240).slice(0, most);
+        let how;
+        if (trim.length) how = "Try finishing " + moves(trim, s => s.z, s => s.z - 60) + ". Check contracted hours first.";
+        else if (later.length) how = "Try starting " + moves(later, s => s.a, s => s.a + 60) + ". Check contracted hours first.";
+        else how = "No easy hour to move. Good time for stock, cleaning or training.";
+        trim.concat(later).forEach(s => taken.add(s.i));
+        tips.push({ kind: "heavy", title: "Quiet from " + when + ", about " + people(over) + " more than sales need", how });
+      }
+    });
+    const has = k => real.some(r => r.kind === k);
+    return { state: has("thin") ? (has("heavy") ? "both" : "thin") : has("heavy") ? "heavy" : "ok", kinds, tips: tips.slice(0, 3) };
+  }
+
+  /* Old data gives confident wrong answers, so say so and hold the suggestions back. */
+  function stale(data, today, now) {
+    const out = [];
+    const days = data.sales_to ? Math.round((Date.parse(today) - Date.parse(data.sales_to)) / 864e5) : null;
+    if (days === null) out.push("There are no sales to compare with yet.");
+    else if (days > 3) out.push("Sales haven't updated for " + days + " days.");
+    const h = data.roster_at ? (now - Date.parse(data.roster_at)) / 36e5 : null;
+    if (h === null) out.push("No roster has come across from Deputy yet.");
+    else if (h > 3) out.push("The roster hasn't updated for " + (h < 48 ? Math.round(h) + " hours" : Math.round(h / 24) + " days") + ".");
+    return out;
+  }
+  const addDays = (d, n) => new Date(Date.parse(d + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const monday = d => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
+  return { check, stale, clock, addDays, monday };
+})();
+</script>
+
+<script id="demo">
+/* roster-check.html?demo shows made-up people and numbers, with no sign-in. */
+function demoWeek(mon) {
+  const shape = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,40,90,180,210,260,280,310,300,290,320,520,500,470,280,170,110,60,40];
+  const crew = { a: ["Sample A", "06:30", "14:30", 7.5], b: ["Sample B", "08:00", "16:00", 7.5], c: ["Sample C", "08:30", "15:00", 6], d: ["Sample D", "09:00", "16:00", 6.5], e: ["Sample E", "10:00", "15:00", 5], f: ["Sample F", "07:00", "15:00", 7.5], g: ["Sample G", "09:30", "14:30", 5], h: ["Sample H", "09:00", "15:00", 5.5] };
+  const plan = ["abdf", "abdf", "abcdf", "abcdf", "abcdfh", "abcdefgh", "abcdegh"], size = [.75, .74, 1, .92, 1.3, 1.75, 1.6];
+  const m = t => +t.slice(0, 2) * 60 + +t.slice(3);
+  const days = plan.map((p, i) => {
+    const note = demoWeek.notes[RC.addDays(mon, i)] || { pct: 0, note: null }, k = size[i] * (1 + note.pct / 100);
+    const shifts = [...p].map(x => crew[x]).map(([who, from, to, hours]) => ({ who, from, to, hours, open: false })).sort((x, y) => m(x.from) - m(y.from));
+    const slots = shape.map((s, b) => [b, Math.round(s * k), +shifts.reduce((n, s) => n + Math.max(0, Math.min(m(s.to), b * 30 + 30) - Math.max(m(s.from), b * 30)) / 30 * Math.min(1, s.hours / ((m(s.to) - m(s.from)) / 60)), 0).toFixed(2)]).filter(s => s[1] || s[2]);
+    const hours = shifts.reduce((n, s) => n + s.hours, 0);
+    return { day: RC.addDays(mon, i), sales: slots.reduce((n, s) => n + s[1], 0), days_used: 6, people: shifts.length, hours, cost: Math.round(hours * 30), cost_hidden: false, uncosted: 0, drafts: shifts.length, open: 0, pct: note.pct, note: note.note, special: null, slots, shifts };
+  });
+  const sum = f => days.reduce((n, d) => n + d[f], 0);
+  return { monday: mon, venue: "Demo cafe", area: "FOH", rules: { thin_above: 200, heavy_below: 85, min_staff: 2, check_from: 16, check_to: 30 }, sales_to: RC.addDays(mon, -1), roster_at: new Date().toISOString(), cost: sum("cost"), sales: sum("sales"), hours: sum("hours"), days };
+}
+demoWeek.notes = {};
+</script>
+
+<script id="page">
+const CFG = {
+  url: "https://avnxhtuopruolpwzmgdl.supabase.co",
+  key: "sb_publishable_dW2KhuWWDywkwq05c191IA_3H6AePfc",   // meant to be public: it opens nothing without a sign-in
+  refresh: ""                                              // web app address of roster-refresh.gs, added at install
+};
+const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js";
+const LIB_HASH = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p";
+const DEMO = new URLSearchParams(location.search).has("demo");
+const $ = id => document.getElementById(id), app = $("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const money = n => "$" + Math.round(n).toLocaleString("en-AU");
+const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Hobart" }).format(new Date());
+const say = (d, o) => new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", ...o }).format(new Date(d + "T00:00:00Z"));
+let sb = null, data = null, open = null, week = RC.addDays(RC.monday(today()), 7), turn = 0;
+
+async function call(name, args) {
+  if (DEMO) {
+    if (name === "roster_note") demoWeek.notes[args.p_day] = { pct: args.p_pct, note: args.p_note };
+    return name === "roster_check" ? demoWeek(args.p_monday) : null;
+  }
+  const { data: d, error } = await sb.rpc(name, args);
+  if (error) throw new Error(error.code === "42501" ? "Your sign-in doesn't have access to this team. Ask Adrian to add you." : "Couldn't load the roster. Check your connection and try again.");
+  return d;
+}
+
+async function load() {
+  const mine = ++turn;
+  if (!data) app.innerHTML = '<p class="dim">Loading…</p>';
+  try { const d = await call("roster_check", { p_monday: week }); if (mine !== turn) return; data = d; draw(); }
+  catch (e) { if (mine === turn) { data = null; app.innerHTML = nav() + '<div class="card warn">' + esc(e.message) + "</div>"; } }
+}
+
+const nav = () => '<div class="nav"><button data-week="-7" aria-label="Week before">‹</button><b>' + say(week, { day: "numeric", month: "short" }) + " to " + say(RC.addDays(week, 6), { day: "numeric", month: "short" }) + '</b><button data-week="7" aria-label="Week after">›</button></div>';
+const TAG = { ok: ["ok", "Looks right"], thin: ["thin", "Thin"], heavy: ["heavy", "Heavy"], empty: ["", "No shifts"], special: ["", "Check by hand"], unsure: ["", "Not enough history"] };
+
+function draw() {
+  const late = RC.stale(data, today(), Date.now()), uncosted = data.days.reduce((n, d) => n + d.uncosted, 0);
+  let h = DEMO ? '<div class="card warn">Demo. The people and numbers here are made up.</div>' : "";
+  h += nav();
+  if (late.length) h += '<div class="card warn">' + late.map(esc).join(" ") + " Suggestions are off until it catches up.</div>";
+  h += '<div class="card"><div class="sum"><div><span>Rostered cost</span><b>' + money(data.cost || 0) + "</b></div>" +
+    (data.sales ? "<div><span>Of expected sales</span><b>" + (data.cost / data.sales * 100).toFixed(1) + "%</b></div>" : "") +
+    "<div><span>Hours</span><b>" + (+data.hours || 0) + '</b></div></div><p class="dim small" style="margin:10px 0 0">' + esc(data.venue) + " front of house, before super." +
+    (uncosted ? " " + uncosted + (uncosted === 1 ? " shift has" : " shifts have") + " no cost in Deputy, so the real figure is higher." : "") + "</p></div>";
+  data.days.forEach(d => {
+    const r = late.length && d.people ? { state: "off", kinds: {}, tips: [] } : RC.check(d, data.rules), on = open === d.day;
+    const tags = r.state === "both" ? ["thin", "heavy"] : r.state === "off" ? [] : [r.state];
+    h += '<section class="card day"><button data-day="' + d.day + '" aria-expanded="' + on + '"><span class="nm">' + say(d.day, { weekday: "long", day: "numeric", month: "short" }) + '</span><span class="fig">' +
+      (d.people ? (d.cost_hidden ? "Cost hidden, small team" : money(d.cost) + (d.sales ? ", " + (d.cost / d.sales * 100).toFixed(0) + "% of sales" : "")) + ", " + d.people + " on" : "Nobody rostered") +
+      (d.pct ? ", marked " + Math.abs(d.pct) + "% " + (d.pct > 0 ? "busier" : "quieter") : "") + '</span><span class="tags">' +
+      tags.map(t => '<span class="tag ' + TAG[t][0] + '">' + TAG[t][1] + "</span>").join("") + "</span></button>" + (on ? detail(d, r) : "") + "</section>";
+  });
+  app.innerHTML = h;
+}
+
+function detail(d, r) {
+  let h = '<div class="body">';
+  if (d.special) h += "<h2>" + esc(d.special) + '</h2><p class="small" style="margin:0">Normal weeks don\'t tell us much about a day like this, so there are no suggestions. The chart shows a usual ' + say(d.day, { weekday: "long" }) + ".</p>";
+  else if (r.state === "unsure") h += '<h2>Suggestions</h2><p class="small" style="margin:0">There isn\'t enough normal sales history for this day yet.</p>';
+  else if (r.tips.length) h += '<h2>Worth a look</h2><ul class="tips">' + r.tips.map(t => '<li class="' + t.kind + '"><b>' + esc(t.title) + "</b>" + esc(t.how) + "</li>").join("") + "</ul>";
+  else if (r.state === "ok") h += "<h2>Suggestions</h2><p class=\"small\" style=\"margin:0\">Cover lines up with expected sales. Nothing to change.</p>";
+  if (d.slots.length) {
+    const top = Math.max(1, ...d.slots.map(s => s[1])), lo = Math.min(...d.slots.map(s => s[0])), hi = Math.max(...d.slots.map(s => s[0])), by = Object.fromEntries(d.slots.map(s => [s[0], s]));
+    h += '<h2>Expected sales, and people on</h2><div role="group" aria-label="Expected sales and people on by half hour"><div class="chart">';
+    for (let b = lo; b <= hi; b++) {
+      const [, s, n] = by[b] || [b, 0, 0], k = r.kinds[b] || "", t = RC.clock(b * 30);
+      h += '<div class="slot ' + k + '" title="' + t + ": " + money(s) + " expected, " + n.toFixed(1) + ' on"><div class="up"><i style="height:' + Math.round(s / top * 100) + '%"></i></div><div class="n">' + Math.round(n) + '</div><div class="t">' + (b % 4 ? "" : t) + "</div></div>";
+    }
+    h += '</div></div><p class="dim small" style="margin:6px 0 0">Bars are expected sales each half hour' + (d.sales ? ", " + money(d.sales) + " for the day" : "") + ". The number under each is people on, with breaks averaged out.</p>";
+  }
+  h += '<h2>Busier or quieter than usual?</h2><div class="pick">' + [-30, -20, -10, 0, 10, 20, 30, 50].map(p => '<button data-pct="' + p + '" aria-pressed="' + (p === d.pct) + '">' + (p ? (p > 0 ? "+" : "−") + Math.abs(p) + "%" : "Usual") + "</button>").join("") +
+    '</div><div class="row"><input id="note" maxlength="200" aria-label="Why" placeholder="Why? Event, school holidays…" value="' + esc(d.note) + '"><button class="btn" data-save>Save</button></div>';
+  if (d.shifts.length) h += "<h2>Shifts</h2>" + d.shifts.map(s => '<div class="shift"><span>' + (s.open ? "Open shift" : esc(s.who)) + "</span><span>" + RC.clock(+s.from.slice(0, 2) * 60 + +s.from.slice(3)) + " to " + RC.clock(+s.to.slice(0, 2) * 60 + +s.to.slice(3)) + "</span></div>").join("");
+  return h + "</div>";
+}
+
+app.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.week) { week = RC.addDays(week, +b.dataset.week); open = null; data = null; return load(); }
+  if (b.dataset.day) { open = open === b.dataset.day ? null : b.dataset.day; draw(); app.querySelector('[data-day="' + b.dataset.day + '"]').focus(); return; }
+  if (b.dataset.pct !== undefined || "save" in b.dataset) {
+    const d = data.days.find(x => x.day === open), pct = b.dataset.pct !== undefined ? +b.dataset.pct : d.pct;
+    b.disabled = true;
+    try { await call("roster_note", { p_day: open, p_pct: pct, p_note: $("note").value }); await load(); }
+    catch (err) { b.disabled = false; alert("That didn't save. Check your connection and try again."); }
+  }
+});
+
+$("refresh").onclick = async () => {
+  const b = $("refresh"); b.disabled = true; b.textContent = "Refreshing…";
+  try {
+    if (!DEMO && CFG.refresh) {
+      const { data: s } = await sb.auth.getSession();
+      // text/plain keeps the browser from asking permission first, which Apps Script can't answer
+      const r = await (await fetch(CFG.refresh, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ token: s.session.access_token }) })).json();
+      if (!r.ok) throw new Error(r.error);
+    }
+    await load();
+  } catch (e) { alert("Couldn't pull the latest roster from Deputy. It also updates by itself every 30 minutes."); }
+  b.disabled = false; b.textContent = "Refresh";
+};
+$("out").onclick = () => sb.auth.signOut();
+
+function signIn(msg) {
+  $("refresh").hidden = $("out").hidden = true; data = null; turn++;
+  app.innerHTML = '<form class="card" id="f"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="pw" type="password" autocomplete="current-password" required></label>' + (msg ? '<p class="small" style="color:var(--red)">' + esc(msg) + "</p>" : "") + '<button class="btn main">Sign in</button></form>';
+  $("f").onsubmit = async e => {
+    e.preventDefault(); const f = e.target; f.querySelector("button").disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: f.email.value.trim(), password: f.pw.value });
+    if (error) signIn("That email and password don't match. Try again.");
+  };
+}
+function start() { $("refresh").hidden = false; $("out").hidden = DEMO; load(); if (!DEMO) sb.rpc("log_view", { p_page: "roster-check" }).then(() => {}); }
+
+if (DEMO) start();
+else {
+  const s = document.createElement("script"); s.src = LIB; s.integrity = LIB_HASH; s.crossOrigin = "anonymous";
+  s.onerror = () => { app.innerHTML = '<div class="card warn">Couldn\'t load the sign-in. Check your connection and reload.</div>'; };
+  s.onload = () => {
+    sb = supabase.createClient(CFG.url, CFG.key); let who = null;
+    sb.auth.onAuthStateChange((ev, ses) => {
+      const id = ses ? ses.user.id : "";
+      if (id === who) return; who = id;             // a renewed session isn't a new sign-in
+      setTimeout(() => id ? start() : signIn(), 0);
+    });
+  };
+  document.head.append(s);
+}
+</script>
+</body>
+</html>
