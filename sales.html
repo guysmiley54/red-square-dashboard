@@ -155,12 +155,10 @@
 /* Build marker. supplier-explorer.html has carried one for a while and sales-explorer has
    not, which made "is the deployed file the one we edited?" a diff rather than a glance.
    Logged on load and hung off window so it can be read from the console. */
-const BUILD = "db-291345";
+const BUILD = "db-291400";
 console.log("sales-explorer " + BUILD);
-/* Sales come from Supabase and need a sign-in. The database decides which venues a login sees.
-   Labour is the exception for now: actual shifts are still only in the Sheet, so they are read
-   from there, for the owner's login only, until they move across too. */
-const SHEET_ID = "1QEUnzY43v3wVc6dP0oGPqgL_mvLRVGHnMYwtO3QMJY4"; // BG Sales Data, for DeputyShifts only
+/* Everything comes from Supabase and needs a sign-in. The database decides which venues a login
+   sees, and only the owner's login gets wages. */
 const DB = { ref:"avnxhtuopruolpwzmgdl",
   url:"https://avnxhtuopruolpwzmgdl.supabase.co",
   key:"sb_publishable_dW2KhuWWDywkwq05c191IA_3H6AePfc" };   // meant to be public: opens nothing without a sign-in
@@ -243,6 +241,8 @@ let ITEM_MAP={}, ITEM_MAP_COUNT=0;
    shift evenly across the slots it covers. Good enough for "are we overstaffed at 2pm";
    it smooths a penalty-rate boundary, so it is not payroll. */
 let SHIFTS=[], SHIFTS_OK=false;
+/* Wages held from this day on. A view that reaches further back fetches more first (moreWages). */
+let OWNER=false, WAGES_FROM="9999-12-31";
 // Deputy names venues its own way; fold them onto the sales feed's names.
 const DEPUTY_VENUE={
   "red square cambridge":"Red Square Cambridge",
@@ -408,12 +408,6 @@ function parseCsv(text){
   return rows;
 }
 
-/* A gviz answer that is an error rather than CSV: an HTML page, or the JS error callback. */
-function gvizFailed(t){
-  return !t || t.trim().charAt(0)==="<" || t.indexOf("google.visualization.Query.setResponse")>-1 ||
-         /"status"\s*:\s*"error"/.test(t);
-}
-
 /* ---- Windowed loading (13 Nov 2026) ----------------------------------------------------------
    The page keeps a cache of trading days, DAYS[day] = rows. render() works out which days the view
    reads (the window and the window it is compared against), fetches any it does not hold in ONE
@@ -448,6 +442,57 @@ function spansOf(days){
     if(last&&shiftKey(last[1],1)===k) last[1]=k; else out.push([k,k]);
   });
   return out;
+}
+function WAGES_START(){ return shiftKey(dkey(new Date()),-40); }
+async function fetchWages(from){
+  try{ const sb=await SIGNED_IN, a=await sb.rpc("sales_wages",{p_from:from});
+    return !a.error&&typeof a.data==="string"?a.data:null; }catch(e){ return null; }
+}
+/* Before a view reaches past the wages held, get the rest. If that fails the view fails too: wages
+   for half a window would look like a very good week. */
+async function moreWages(from){
+  if(!OWNER||from>=WAGES_FROM) return null;
+  const t=await fetchWages(from);
+  if(t===null) throw new Error("no answer to the wages query");
+  return {t:t,from:from};
+}
+/* Built whole, then assigned, so two overlapping loads can't double a figure. */
+function useWages(text,from){
+  const sh_=[];
+  const sg=parseCsv(text.trim());
+  const sh=(sg.shift()||[]).map(h=>String(h).trim().toLowerCase());
+  const si=n=>sh.indexOf(n);
+  sg.forEach(function(r){
+    const day=dkeyOf(r[si("date")]);
+    if(!day) return;
+    const vRaw=String(r[si("venue")]||"").trim();
+    sh_.push({
+      day:day,
+      venue:DEPUTY_VENUE[vRaw.toLowerCase()]||vRaw,
+      kind:String(r[si("kind")]||"shift").trim(),
+      area:String(r[si("area")]||"").trim(),
+      who:String(r[si("employee")]||"").trim(),
+      from:hhmm(r[si("start")]), to:hhmm(r[si("end")]),
+      hours:num(r[si("hours")]), cost:num(r[si("cost")]),
+      /* "costed" is now THREE states, not two:
+           final   - Deputy exported it to payroll, the dollars are Deputy's
+           salary  - allocated by the script at annual/260 per working day, because
+                     Deputy never costs a salaried shift. Just as real as "final" for
+                     anything that divides by takings.
+           pending - hourly, awaiting payroll export. Genuinely unknown.
+         Reading only "final" left every salaried manager counted as pending, which put
+         their wage outside Labour % - the exact understatement the salary work in
+         Code.gs exists to remove. */
+      costed:["final","salary"].indexOf(String(r[si("costed")]||"").trim())>-1,
+      basis:String(r[si("costed")]||"").trim(),
+      /* Contractual hourly rate, annual/52/38 - the figure on the payslip. Present for
+         salaried staff only. Deriving cost/hours instead makes a salaried person's
+         rate wobble with the length of the shift, which is wrong: they are paid the
+         same whatever the day looked like. */
+      rate:si("rate")>-1?num(r[si("rate")]):0
+    });
+  });
+  SHIFTS=sh_; SHIFTS_OK=sh_.length>0; WAGES_FROM=from;
 }
 const DAYS_PER_ASK=14;
 async function fetchDaysText(days){
@@ -506,10 +551,11 @@ function loadDays(miss){
   setBusy(true);
   if(!ask.length) return;                       // already on its way; that fetch will call render()
   ask.forEach(function(k){ PENDING[k]=1; });
-  fetchDaysText(ask).then(function(t){
+  Promise.all([fetchDaysText(ask),moreWages(ask[0])]).then(function(got){
     if(epoch!==CACHE_EPOCH) return;             // a refresh emptied the cache while this was out
     ask.forEach(function(k){ delete PENDING[k]; });
-    ingestDays(t,ask);
+    if(got[1]&&got[1].from<WAGES_FROM) useWages(got[1].t,got[1].from);
+    ingestDays(got[0],ask);
     render();
   }).catch(function(e){
     if(epoch!==CACHE_EPOCH) return;
@@ -580,11 +626,13 @@ async function loadFrom(snap,keep){
   const epoch=++CACHE_EPOCH;
   const got={};
   // The three lookup tabs and the sales rows are independent, so they are fetched together
-  // rather than one after another. fetchTab never rejects - a missing tab is null.
+  // rather than one after another. A failed lookup is null.
+  // Far enough back for the view being loaded, which after a refresh can be an old month.
+  const first=neededDays()[0]||"", wFrom=first&&first<WAGES_START()?first:WAGES_START();
   const pMe=snap?Promise.resolve(snap.me):fetchStart(),
         pItem=snap?Promise.resolve(snap.item):pMe.then(m=>m&&m.items),
         pOver=snap?Promise.resolve(snap.over):pMe.then(m=>m&&m.overrides),
-        pShift=snap?Promise.resolve(snap.shift):pMe.then(m=>m&&m.owner?fetchTab("DeputyShifts"):null);
+        pShift=snap?Promise.resolve(snap.shift):pMe.then(m=>m&&m.owner?fetchWages(wFrom):null);
   let text=null, firstDays=[], firstP=null;
   if(true){
     if(!keep){ READY=false; DAYS={}; DAY_AT={}; PENDING={}; ROWS=[]; }
@@ -605,29 +653,6 @@ async function loadFrom(snap,keep){
   // a tidiness problem, not a reason to show nothing.
   // Built into a local object and assigned at the end, so two overlapping loads (a refresh
   // mid-fetch) can't interleave into a half-built map or double-count.
-  // Fetch a lookup tab by name, falling back to its gid. ALWAYS cache-busted: these tabs
-  // get created and edited while the page is open, and a cached 404 from before the tab
-  // existed is otherwise indistinguishable from a missing tab.
-  async function fetchTab(name,gid){
-    // headers=1 is essential: gviz otherwise GUESSES how many leading rows are headers,
-    // and a tab whose first rows are all text (the department rows) gets dozens of them
-    // folded into one mangled header row, silently losing the data.
-    const base="https://docs.google.com/spreadsheets/d/"+SHEET_ID+"/gviz/tq?tqx=out:csv&headers=1&_="+Date.now();
-    const tries=[base+"&sheet="+encodeURIComponent(name)];
-    if(gid) tries.push(base+"&gid="+encodeURIComponent(gid));
-    for(const u of tries){
-      try{
-        const res=await fetch(u);
-        if(!res.ok) continue;
-        const t=await res.text();
-        // gviz answers a bad sheet name with an HTML error page, or a JS error callback.
-        if(!t || t.trim().charAt(0)==="<" || t.indexOf("google.visualization.Query.setResponse")>-1) continue;
-        return t;
-      }catch(e){ /* try the next form */ }
-    }
-    return null;
-  }
-
   const me=await pMe;
   if(epoch!==CACHE_EPOCH) return;
   if(!me&&keep){ UPDATING=false; UPDATE_FAILED=true; paintBld(); return; }   // leave what's on screen alone
@@ -698,51 +723,11 @@ async function loadFrom(snap,keep){
                   :"tab not reachable by name"+(OVER_GID?" or gid":"");
   if(OVER_DIAG) console.log("Overrides: "+OVER_DIAG);
 
-  /* Labour. A missing tab is fine - the overlay simply stays unavailable. */
-  /* Built into a LOCAL array and assigned at the end. Emptying the shared one and pushing
-     into it lets two overlapping loads - a refresh mid-fetch - interleave and double every
-     figure. Same trap as the item map. */
-  const sh_=[]; let shOk_=false;
-  try{
-    const sTxt=await pShift; got.shift=sTxt;
-    if(sTxt){
-      const sg=parseCsv(sTxt.trim());
-      const sh=(sg.shift()||[]).map(h=>String(h).trim().toLowerCase());
-      const si=n=>sh.indexOf(n);
-      sg.forEach(function(r){
-        const day=dkeyOf(r[si("date")]);
-        if(!day) return;
-        const vRaw=String(r[si("venue")]||"").trim();
-        sh_.push({
-          day:day,
-          venue:DEPUTY_VENUE[vRaw.toLowerCase()]||vRaw,
-          kind:String(r[si("kind")]||"shift").trim(),
-          area:String(r[si("area")]||"").trim(),
-          who:String(r[si("employee")]||"").trim(),
-          from:hhmm(r[si("start")]), to:hhmm(r[si("end")]),
-          hours:num(r[si("hours")]), cost:num(r[si("cost")]),
-          /* "costed" is now THREE states, not two:
-               final   - Deputy exported it to payroll, the dollars are Deputy's
-               salary  - allocated by the script at annual/260 per working day, because
-                         Deputy never costs a salaried shift. Just as real as "final" for
-                         anything that divides by takings.
-               pending - hourly, awaiting payroll export. Genuinely unknown.
-             Reading only "final" left every salaried manager counted as pending, which put
-             their wage outside Labour % - the exact understatement the salary work in
-             Code.gs exists to remove. */
-          costed:["final","salary"].indexOf(String(r[si("costed")]||"").trim())>-1,
-          basis:String(r[si("costed")]||"").trim(),
-          /* Contractual hourly rate, annual/52/38 - the figure on the payslip. Present for
-             salaried staff only. Deriving cost/hours instead makes a salaried person's
-             rate wobble with the length of the shift, which is wrong: they are paid the
-             same whatever the day looked like. */
-          rate:si("rate")>-1?num(r[si("rate")]):0
-        });
-      });
-      shOk_=sh_.length>0;
-    }
-  }catch(e){ /* no labour data - the toggle stays off */ }
-  SHIFTS=sh_; SHIFTS_OK=shOk_;
+  /* Wages. No answer is fine - the sales still show, and Labour says it couldn't load. */
+  OWNER=!!(me&&me.owner);
+  { const sTxt=await pShift; got.shift=sTxt;
+    if(sTxt) useWages(sTxt,snap?snap.wagesFrom:wFrom);
+    else{ SHIFTS=[]; SHIFTS_OK=false; WAGES_FROM="9999-12-31"; } }
 
   if(true){
     const r=await firstP;
@@ -767,7 +752,7 @@ async function loadFrom(snap,keep){
     if(snap) SNAP=snap;
     else{
       UPDATING=false; UPDATE_FAILED=false;
-      SNAP={floor:apiFloor(), uid:UID, me:{owner:me.owner,name:me.name,venues:me.venues}, item:got.item||null, over:got.over||null, shift:got.shift||null,
+      SNAP={floor:apiFloor(), uid:UID, me:{owner:me.owner,name:me.name,venues:me.venues}, item:got.item||null, over:got.over||null, shift:got.shift||null, wagesFrom:WAGES_FROM,
             sales:[{days:firstDays,t:r.t,at:Date.now()}]};
       writeSnap(SNAP);
     }
@@ -1182,7 +1167,7 @@ function labourPanel(w, g, rows, selKey, rev){
   if(!F.labour) return "";
   const L=(selKey==null)?labourFor(w.from,w.to,g):labourFor(w.from,w.to,g,selKey);
   if(!L.ok) return '<div class="note">'+(SHIFTS_OK?'No shifts in this window.'
-      :'Wages aren\u2019t available on this login.')+'</div>';
+      :''+(OWNER?'Couldn\u2019t load the wages. Tap refresh to try again.':'Wages aren\u2019t available on this login.'))+'</div>';
   const m=L.meta;
   const scope=slotLabel();          // "" when nothing is selected; day or time range otherwise
   if(!(m.hours>0)) return '<div class="note">Nobody rostered'+
@@ -2026,7 +2011,7 @@ function idleTooLong(){ return isShared()&&Date.now()-(+store.get("bg-seen")||0)
 function tools(on){ document.getElementById("tools").style.display=on?"":"none"; document.getElementById("filters").style.display=on?"":"none"; }
 /* Everything on screen or in memory goes, so nothing is left behind for the next person. */
 function clearScreen(){
-  CACHE_EPOCH++; READY=false; DAYS={}; DAY_AT={}; PENDING={}; ROWS=[]; SHIFTS=[]; SHIFTS_OK=false; UPDATING=false; UPDATE_FAILED=false;
+  CACHE_EPOCH++; READY=false; DAYS={}; DAY_AT={}; PENDING={}; ROWS=[]; SHIFTS=[]; SHIFTS_OK=false; OWNER=false; WAGES_FROM="9999-12-31"; UPDATING=false; UPDATE_FAILED=false;
   UID=null; SIGNED_IN=new Promise(function(ok){ signedIn=ok; });
   wipeSnap(); tools(false); document.getElementById("bld").textContent=""; document.getElementById("app").style.opacity="";
 }
