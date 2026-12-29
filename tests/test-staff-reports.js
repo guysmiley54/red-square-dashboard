@@ -7,7 +7,7 @@ class Sheet { constructor(g) { this.g = g.map(r => r.slice()); this.max = g.leng
   insertRowsAfter(a, n) { assert.equal(a, this.max); this.max += n; } setFrozenRows() {}
   tick(n) { this.ops++; if (this.die === n) throw new Error('CUT OFF'); }
   deleteRows(a, n) { this.tick('delete'); assert(a >= 2 && a + n - 1 <= this.max); this.g.splice(a - 1, n); this.max -= n; }
-  getRange(r, c, h, w) { const t = this; assert(r + h - 1 <= Math.max(t.max, 1), 'outside the sheet'); return { getValues: () => Array.from({ length: h }, (_, i) => (t.g[r - 1 + i] || []).slice(c - 1, c - 1 + w)), setFontWeight() {},
+  getRange(r, c, h, w) { const t = this; assert(r + h - 1 <= Math.max(t.max, 1), 'outside the sheet'); return { getValues: () => Array.from({ length: h }, (_, i) => (t.g[r - 1 + i] || []).slice(c - 1, c - 1 + w)), setFontWeight() {}, getDisplayValues() { return this.getValues().map(r => r.map(c => c instanceof Date ? p(c.getDate()) + '/' : String(c).replace(/^0(\d:)/, '$1'))); },
     setValues(v) { t.tick('write'); v.forEach((x, i) => { const y = t.g[r - 1 + i] || (t.g[r - 1 + i] = Array(t.g[0].length).fill('')); x.forEach((z, k) => { y[c - 1 + k] = z; }); }); return this; }, clearContent() { t.tick('clear'); for (let i = 0; i < h; i++) t.g[r - 1 + i] = t.g[0].map(() => ''); } }; } }
 function ctx(code) { const x = { console, Date, Logger: { log: m => x.L.push(m) }, L: [], P: {}, locked: false, Session: { getScriptTimeZone: () => '' }, Utilities: { formatDate: d => d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()), parseCsv: t => t.split('\n').map(r => r.split(',')) },
   PropertiesService: { getScriptProperties: () => ({ getProperty: k => x.P[k] ?? null, setProperty: (k, v) => { x.P[k] = v; } }) }, LockService: { getScriptLock: () => ({ tryLock: () => !x.locked, releaseLock() {} }) }, SpreadsheetApp: { flush() {}, openById: () => x.ss } }; vm.createContext(x); vm.runInContext(code, x); return x; }
@@ -25,11 +25,20 @@ let s = mk(); s.die = 'delete'; assert.throws(() => N.writeReport_(book(s), 't',
 s.die = null; N.writeReport_(book(s), 't', H, wk); assert.equal(s.g.length, 1 + 17 + 4, 'and the next run puts it right'); const once = norm(s.g); N.writeReport_(book(s), 't', H, wk); assert.deepEqual(norm(s.g), once);
 s = new Sheet([H]); N.writeReport_(book(s), 't', H, wk); assert.equal(s.g.length, 5);
 
+// a report's own week, whenever it lands
+const sent = d => String(+new Date(d)); for (const [k, d, w] of [['RR008', '2026-12-20T21:00', '2026-12-14'], ['MIR183', '2026-12-20T21:00', '2026-12-14'], ['MIR039', '2026-12-20T21:00', '2026-12-13'], ['MIR040', '2026-12-21T07:00', '2026-12-13'], ['RR008', '2026-12-22T07:00', '2026-12-14']]) assert.equal(N.reportStart_(k, sent(d)), w, k + d);
+// lines from older checks never delete the days in between, and never double up
+const HT = ['date', 'store', 'check_no', 'time', 'item'], ln = (d, c, t = '09:46', i = 'Tea') => [d, 'L', c, t, i]; s = new Sheet([HT, ...Array.from({ length: 20 }, (_, i) => ln(day(i + 1), 'x' + i))]);
+const rep = [ln('2023-07-16', '1'), ln('2023-07-16', '1'), ln(day(13), 'late'), ln(day(13), 'x12'), ln(day(14), 'n'), ln(day(20), 'n')]; let o = N.writeReport_(book(s), 't', HT, rep, day(14));
+assert.deepEqual({ ...o }, { written: 2, replaced: 7, older: 3 }); assert.equal(s.g.length, 1 + 13 + 3 + 2); assert(s.g.some(r => r[0] === day(5)) && s.g.some(r => r[0] === day(13) && r[2] === 'x12'));
+const same = norm(s.g).sort(); o = N.writeReport_(book(s), 't', HT, rep, day(14)); assert.equal(o.older, 0); assert.deepEqual(norm(s.g).sort(), same);
+assert.deepEqual({ ...N.writeReport_(book(s), 't', HT, [ln('2023-07-16', '1')], day(14)) }, { written: 0, replaced: 0, older: 0 }); assert.deepEqual(norm(s.g).sort(), same);
+
 // the job: oldest first, remembers each email, retries what it couldn't read, stops in time
-const mail = ids => ({ Users: { Messages: { list: () => ({ messages: ids.map(id => ({ id })) }), get: (_, id) => ({ payload: { filename: 'MIR040 ' + id + '.csv', body: { data: 'x' } } }) } } });
+const mail = ids => ({ Users: { Messages: { list: () => ({ messages: ids.map(id => ({ id })) }), get: (_, id) => ({ internalDate: String(+new Date({ a: '2026-12-06T21:00', b: '2026-12-13T21:00', c: '2026-12-20T21:00', d: '2026-12-27T21:00' }[id])), payload: { filename: 'MIR040 ' + id + '.csv', body: { data: 'x' } } }) } } });
 const csv = d => 'Store Name,Employee Discount,Discount Station,Trading Date,Check No,Discount Name,Discount Rate/Amount,Discount Amount\nLuma,Pat,1,' + p(d) + '/12/2026,55,Staff,10,2';
 const h8 = ['date', 'store', 'employee', 'station', 'check_no', 'discount_name', 'rate', 'amount']; let read = [], fail = null, clock = 0;
-N.Gmail = mail(['c', 'b', 'a']); N.ss = book(s = new Sheet([h8])); const real = N.Date; N.readAttachment_ = id => { read.push(id); clock += 90000; if (id === fail) throw new Error('blip'); return csv({ a: 1, b: 8, c: 15 }[id]); };
+N.Gmail = mail(['c', 'b', 'a']); N.ss = book(s = new Sheet([h8])); const real = N.Date; N.readAttachment_ = id => { read.push(id); clock += 90000; if (id === fail) throw new Error('blip'); return csv({ a: 1, b: 8, c: 15, d: 22 }[id]); };
 fail = 'b'; N.processStaffReports(); assert.deepEqual(read, ['a', 'b', 'c']); assert.deepEqual(JSON.parse(N.P.staffReportsDone), ['a', 'c']);
 read = []; fail = null; N.processStaffReports(); assert.deepEqual(read, ['b']); assert.equal(s.g.length, 4); read = []; N.processStaffReports(); assert.deepEqual(read, []);
 N.P = {}; read = []; const base = 1e12; clock = 0; N.Date = class extends real { static now() { return base + clock; } }; N.ss = book(s = new Sheet([h8])); N.processStaffReports(); assert.deepEqual(read, ['a', 'b', 'c']); 

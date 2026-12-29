@@ -1034,15 +1034,24 @@ function processStaffReports_() {
       try { out = spec.parse(Utilities.parseCsv(text)); }
       catch (e) { ok = false; Logger.log("Could not parse " + part.filename + ", will try again next run: " + e); return; }
       if (!out.rows.length) { Logger.log(part.filename + ": no data rows"); return; }
-      var n = writeReport_(ss, spec.tab, out.header, out.rows);
+      var n = writeReport_(ss, spec.tab, out.header, out.rows, reportStart_(spec.key, full.internalDate));
       summary.push(spec.key + " -> " + spec.tab + ": " + n.written + " row(s), " +
-                   n.replaced + " replaced, " + out.from + " to " + out.to);
+                   n.replaced + " replaced, " + (n.older ? n.older + " older line(s) added, " : "") + out.from + " to " + out.to);
     });
     // Saved one email at a time, so a run that is cut off never has to start over.
     if (ok) { saveDoneIds_(done, [id]); done[id] = true; }
   });
   Logger.log(summary.length ? summary.join("\n") : "Nothing written.");
   if (left) Logger.log(left + " email(s) left for the next run.");
+}
+
+/** First day of the week a report covers. They go out on Sunday night: RR008 and MIR183 run Monday
+ *  to that Sunday, MIR039 and MIR040 run Sunday to the day before. */
+function reportStart_(key, sentMs) {
+  var day = Utilities.formatDate(new Date(Number(sentMs)), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  var monday = dpWeekStart_(day), sunday = dpAddDays_(monday, 6);
+  if (day !== sunday) sunday = dpAddDays_(monday, -1);          // arrived late: the Sunday just gone
+  return dpAddDays_(sunday, key === "RR008" || key === "MIR183" ? -6 : -7);
 }
 
 /* ---- which report is this? ------------------------------------------------------- */
@@ -1210,13 +1219,24 @@ function finish_(header, rows) {
  * The order matters. This used to clear the whole tab and write it all back, so a run that hit
  * Google's 6-minute limit in between could lose the tab. Adding first means the worst a cut-off
  * run can leave is a week shown twice, and the next run puts that right.
+ *
+ * since (optional): the first day the file is really about. A weekly report can carry a few lines
+ * from older checks, once from July 2023. Counting those in the range deleted every day in between
+ * and put back only the stray lines: Transactions lost August to 1 November 2026 that way. Lines
+ * older than since now delete nothing, and are added only if they aren't there already.
  */
-function writeReport_(ss, tabName, header, rows) {
+function writeReport_(ss, tabName, header, rows, since) {
   var sh = ss.getSheetByName(tabName);
   if (!sh) {
     sh = ss.insertSheet(tabName);
     sh.getRange(1, 1, 1, header.length).setValues([header]).setFontWeight("bold");
     sh.setFrozenRows(1);
+  }
+  var older = since ? rows.filter(function (r) { return r[0] < since; }) : [];
+  if (older.length) {
+    rows = rows.slice(older.length);                             // sorted by date, so they lead
+    older = addOlder_(sh, header, older);
+    if (!rows.length) return { written: 0, replaced: 0, older: older };
   }
   var from = rows[0][0], to = rows[rows.length - 1][0];
   var last = sh.getLastRow(), tz = Session.getScriptTimeZone(), seen = {}, drop = [];
@@ -1241,7 +1261,42 @@ function writeReport_(ss, tabName, header, rows) {
     while (e > 0 && drop[e - 1] === drop[e] - 1) e--;
     sh.deleteRows(drop[e], end - drop[e] + 1);
   }
-  return { written: rows.length, replaced: drop.length };
+  var res = { written: rows.length, replaced: drop.length };
+  if (since) res.older = typeof older === "number" ? older : 0;
+  return res;
+}
+
+/** Add lines from before a report's own week, skipping any the tab already has. Returns how many. */
+function addOlder_(sh, header, older) {
+  var last = sh.getLastRow(), tz = Session.getScriptTimeZone(), days = {}, have = {};
+  var cols = ["store", "check_no", "time", "void_time", "item", "item_no", "discount_name", "employee"]
+    .map(function (h) { return header.indexOf(h); }).filter(function (i) { return i > -1; });
+  // Times come back from the sheet as "9:46" or "09:46"; compare them as the same thing.
+  function key(day, r) {
+    return day + "|" + cols.map(function (i) { return String(r[i]).trim().replace(/^0(\d:)/, "$1"); }).join("|");
+  }
+  older.forEach(function (r) { days[r[0]] = 1; });
+  if (last > 1) {
+    var lo = 0, hi = 0;
+    sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) {
+      var d = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd") : String(r[0]).slice(0, 10);
+      if (days[d]) { if (!lo) lo = i + 2; hi = i + 2; }
+    });
+    if (lo) {
+      var a = sh.getRange(lo, 1, hi - lo + 1, header.length), dates = a.getValues();
+      a.getDisplayValues().forEach(function (r, i) {
+        var d = dates[i][0] instanceof Date ? Utilities.formatDate(dates[i][0], tz, "yyyy-MM-dd") : String(dates[i][0]).slice(0, 10);
+        if (days[d]) { var k = key(d, r); have[k] = (have[k] || 0) + 1; }
+      });
+    }
+  }
+  var add = older.filter(function (r) { var k = key(r[0], r); if (have[k]) { have[k]--; return false; } return true; });
+  if (add.length) {
+    var need = last + add.length - sh.getMaxRows();
+    if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+    sh.getRange(last + 1, 1, add.length, header.length).setValues(add);
+  }
+  return add.length;
 }
 
 /* ---- remembering what has been handled -------------------------------------------- */
