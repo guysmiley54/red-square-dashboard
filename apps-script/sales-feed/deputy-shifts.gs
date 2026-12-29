@@ -13,6 +13,7 @@
  *   1. inspectShifts         read-only. Totals to the log, writes nothing
  *   2. pushShifts            the real thing
  *   3. installShiftsTrigger  runs it every hour
+ *   4. installDailyShiftsTrigger  pulls from Deputy every morning, then copies
  * ===================================================================== */
 
 var WS = { FN: "pushShifts", KEY: "SB_SHIFTS_HASH",
@@ -83,4 +84,22 @@ function installShiftsTrigger() {
   });
   ScriptApp.newTrigger(WS.FN).timeBased().everyHours(1).create();
   Logger.log("Shifts will copy across every hour.");
+}
+
+/* Every morning around 5: pull from Deputy, then copy straight across. processDeputy gives up at
+   once if another job holds the lock, which would lose the day without a word. This waits its
+   turn, and fails loudly (Google emails the owner) if it never comes. */
+function dailyShifts() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(180000)) throw new Error("Another job was running for 3 minutes. Deputy was not pulled today.");
+  try { processDeputy_(); } finally { lock.releaseLock(); }
+  pushShifts();
+}
+
+function installDailyShiftsTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "dailyShifts") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("dailyShifts").timeBased().everyDays(1).atHour(5).inTimezone("Australia/Hobart").create();
+  Logger.log("Deputy will be pulled every morning between 5 and 6.");
 }
