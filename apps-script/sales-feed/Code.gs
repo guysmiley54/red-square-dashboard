@@ -992,13 +992,16 @@ var SR = {
   QUERY: 'label:staff-reports has:attachment newer_than:30d',
   DONE_PROP: "staffReportsDone",
   MAX_DONE_IDS: 200,
-  MAX_MESSAGES: 40
+  MAX_MESSAGES: 40,
+  // Start no new email after this. Google stops a run at 6 minutes. What's left waits for the next run.
+  BUDGET_MS: 200000
 };
 
 /** Entry point. Put this on a weekly trigger - Monday morning is fine. */
 function processStaffReports() {
   var lock = LockService.getScriptLock();
-  if (!lock.tryLock(0)) return;
+  // Weekly, so wait for the sales feed to finish rather than skip a week.
+  if (!lock.tryLock(120000)) throw new Error("Another job held the lock for 2 minutes. Staff reports were not read.");
   try { processStaffReports_(); } finally { lock.releaseLock(); }
 }
 
@@ -1007,37 +1010,39 @@ function processStaffReports_() {
     Logger.log(">> Advanced Gmail service not enabled: Services > + > Gmail API > Add.");
     return;
   }
+  var began = Date.now();
   var done = loadDoneIds_();
   var page = Gmail.Users.Messages.list("me", { q: SR.QUERY, maxResults: 100 });
   var ids = (page.messages || []).map(function (m) { return m.id; })
               .filter(function (id) { return !done[id]; });
   if (!ids.length) { Logger.log("No new staff reports."); return; }
-  ids = ids.slice(-SR.MAX_MESSAGES);   // list() is newest first, so take the oldest
+  ids = ids.slice(-SR.MAX_MESSAGES).reverse();   // list() is newest first; read the oldest first
 
   var ss = SpreadsheetApp.openById(SF.SPREADSHEET_ID);
-  var handled = [], summary = [];
+  var summary = [], left = 0;
   ids.forEach(function (id) {
+    if (Date.now() - began > SR.BUDGET_MS) { left++; return; }
     var full = Gmail.Users.Messages.get("me", id, { format: "full" });
-    var parts = collectCsvParts_(full.payload);
-    if (!parts.length) { handled.push(id); return; }   // nothing to do, don't look again
+    var parts = collectCsvParts_(full.payload), ok = true;
     parts.forEach(function (part) {
       var spec = reportFor_(part.filename);
       if (!spec) { Logger.log("Unrecognised report, skipped: " + part.filename); return; }
       var text;
       try { text = readAttachment_(id, part); }
-      catch (e) { Logger.log("Could not read " + part.filename + ": " + e); return; }
+      catch (e) { ok = false; Logger.log("Could not read " + part.filename + ", will try again next run: " + e); return; }
       var out;
       try { out = spec.parse(Utilities.parseCsv(text)); }
-      catch (e) { Logger.log("Could not parse " + part.filename + ": " + e); return; }
+      catch (e) { ok = false; Logger.log("Could not parse " + part.filename + ", will try again next run: " + e); return; }
       if (!out.rows.length) { Logger.log(part.filename + ": no data rows"); return; }
       var n = writeReport_(ss, spec.tab, out.header, out.rows);
       summary.push(spec.key + " -> " + spec.tab + ": " + n.written + " row(s), " +
                    n.replaced + " replaced, " + out.from + " to " + out.to);
     });
-    handled.push(id);
+    // Saved one email at a time, so a run that is cut off never has to start over.
+    if (ok) { saveDoneIds_(done, [id]); done[id] = true; }
   });
-  if (handled.length) saveDoneIds_(done, handled);
   Logger.log(summary.length ? summary.join("\n") : "Nothing written.");
+  if (left) Logger.log(left + " email(s) left for the next run.");
 }
 
 /* ---- which report is this? ------------------------------------------------------- */
@@ -1198,9 +1203,13 @@ function finish_(header, rows) {
 
 /* ---- writing ---------------------------------------------------------------------- */
 /**
- * Replace-by-date-range: drop any existing rows whose date falls inside the range this
- * file covers, then write the new ones. That makes a re-run idempotent and lets two
- * broadcasts overlap at the week boundary without duplicating.
+ * Replace-by-date-range: add the new rows, then delete the older rows whose date falls inside the
+ * range this file covers. A re-run is idempotent, and two broadcasts can overlap at the week
+ * boundary without duplicating.
+ *
+ * The order matters. This used to clear the whole tab and write it all back, so a run that hit
+ * Google's 6-minute limit in between could lose the tab. Adding first means the worst a cut-off
+ * run can leave is a week shown twice, and the next run puts that right.
  */
 function writeReport_(ss, tabName, header, rows) {
   var sh = ss.getSheetByName(tabName);
@@ -1210,24 +1219,29 @@ function writeReport_(ss, tabName, header, rows) {
     sh.setFrozenRows(1);
   }
   var from = rows[0][0], to = rows[rows.length - 1][0];
-  var replaced = 0;
-  if (sh.getLastRow() > 1) {
-    var cols = Math.max(sh.getLastColumn(), header.length);
-    var old = sh.getRange(2, 1, sh.getLastRow() - 1, cols).getValues();
-    var keep = old.filter(function (r) {
+  var last = sh.getLastRow(), tz = Session.getScriptTimeZone(), seen = {}, drop = [];
+  if (last > 1) {
+    sh.getRange(2, 1, last - 1, 1).getValues().forEach(function (r, i) {
       var d = r[0];
-      if (d instanceof Date) d = Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd");
+      if (d instanceof Date) {
+        var k = d.getTime();
+        d = seen[k] || (seen[k] = Utilities.formatDate(d, tz, "yyyy-MM-dd"));
+      }
       d = String(d || "").trim().slice(0, 10);
-      if (!d) return false;
-      return d < from || d > to;
+      if (!d || (d >= from && d <= to)) drop.push(i + 2);
     });
-    replaced = old.length - keep.length;
-    sh.getRange(2, 1, old.length, cols).clearContent();
-    if (keep.length) sh.getRange(2, 1, keep.length, cols).setValues(keep);
   }
-  var start = sh.getLastRow() + 1;
+  var start = last + 1, need = last + rows.length - sh.getMaxRows();
+  if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
   sh.getRange(start, 1, rows.length, header.length).setValues(rows);
-  return { written: rows.length, replaced: replaced };
+  SpreadsheetApp.flush();
+  // Bottom up, one call for each unbroken run, so the row numbers above stay true.
+  for (var e = drop.length - 1; e >= 0; e--) {
+    var end = drop[e];
+    while (e > 0 && drop[e - 1] === drop[e] - 1) e--;
+    sh.deleteRows(drop[e], end - drop[e] + 1);
+  }
+  return { written: rows.length, replaced: drop.length };
 }
 
 /* ---- remembering what has been handled -------------------------------------------- */
