@@ -169,4 +169,22 @@ const money = async (uid, view) => { const q = await open('suppliers.html', { ui
 const mo = await money(O, 'foh:1'), mo2 = await money(F, ''); assert.equal(mo.app().innerHTML, mo2.app().innerHTML); assert.deepEqual(mo.links(), ['Sales', 'Roster', 'Central']); assert.match(mo.banner(), /^Viewing as/); assert(!/\$\d/.test(mo.text()));
 const mown = await open('suppliers.html', { uid: O }); await until(() => mown.links().length > 1, 'money menu'); assert.deepEqual(mown.links(), ['Sales', 'Roster', 'Central', 'HQ', 'Money*']);
 
+// 10. Cambridge Central and Glenorchy HQ: old pages with no sign-in, wearing the same bar from the answer kept on the device
+const old = async (file, { uid = null, view = '', store = {} } = {}) => { const html = rd(file).replace(/<script>[\s\S]*?<\/script>/g, ''); assert(/<script async src="menu\.js" data-page="(hq|central)"><\/script>/.test(html), file + ' loads the menu');
+  const d = new JSDOM(html, { url: 'https://x.test/' + file, runScripts: 'outside-only', virtualConsole: new VirtualConsole(), beforeParse(w) { for (const k in store) w.localStorage.setItem(k, store[k]); if (uid) w.localStorage.setItem(KEY, JSON.stringify({ user: { id: uid }, refresh_token: 'r' })); if (view) w.sessionStorage.setItem('rs-view-as', view); } });
+  const w = d.window, $ = id => w.document.getElementById(id); await wait(30); w.eval(MENU); await wait(30);
+  return { w, $, links: () => [...w.document.querySelectorAll('#rs-menu a:not(.rsm-brand)')].map(a => a.textContent + (a.className === 'on' ? '*' : '')), banner: () => $('rs-view') ? $('rs-view').textContent.replace(/\s+/g, ' ').trim() : '', held: () => w.sessionStorage.getItem('rs-view-as') || '', stores: () => ({ ...w.localStorage }) }; };
+const meO = JSON.stringify((await ask(O, null, 'me')).data), meG = JSON.stringify((await ask(O, 'foh:3', 'me')).data);
+for (const [file, page, mark] of [['glenorchy-hq.html', 'hq', 'HQ*'], ['order-builder.html', 'central', 'Central*']]) {
+  let q = await old(file); assert.equal(q.$('rs-menu'), null, 'nobody signed in on this device: the page is as it always was'); assert.equal(q.w.document.body.className.trim(), '');
+  q = await old(file, { uid: O, store: { ['rs-me:' + O + ':']: meO } }); assert.deepEqual(q.links(), ['Sales', 'Roster', 'Central', 'HQ', 'Money'].map(x => x + '*' === mark ? mark : x)); assert.deepEqual([...q.w.document.body.classList].sort(), ['rs-' + page, 'rs-on']);
+  const css = q.$('rsm-css').textContent; for (const sel of [`body.rs-${page}>header a.hbtn[onclick="go('sales')"]`, `body.rs-${page}>header a.hbtn[onclick="go('order')"]`, `body.rs-${page}>header .brand::before`]) assert(css.includes(sel), sel);
+  for (const sel of [`body.rs-${page}>header a.hbtn[onclick="go('sales')"]`, `body.rs-${page}>header a.hbtn[onclick="go('order')"]`, 'body.rs-on>header h1', `body.rs-${page}>header .brand`]) assert.equal(q.w.document.querySelectorAll(sel).length, 1, sel + ' matches the page as it is');
+  q.$('rsm-me').click(); assert.equal(q.$('rsm-go'), null, 'no view as from a page the database does not guard'); assert.equal(q.w.document.querySelectorAll('#rs-panel .rsm-more a').length, 3);
+  q.$('rsm-out').click(); assert.equal(q.$('rs-menu'), null); assert(!Object.keys(q.stores()).some(k => k === KEY || k.startsWith('rs-me:')), 'signed out of the device');
+  q = await old(file, { uid: O, store: { ['rs-me:' + O + ':']: meO, 'bg-shared': '1', 'bg-seen': String(Date.now() - 16 * 60000) } }); assert.equal(q.$('rs-menu'), null, 'a shared device left idle shows no bar');
+}
+let hq = await old('glenorchy-hq.html', { uid: O, view: 'foh:3', store: { ['rs-me:' + O + ':foh:3']: meG } }); assert.deepEqual(hq.links(), ['Sales', 'HQ*']); assert.match(hq.banner(), /^Viewing as FOH manager at Red Square Glenorchy\. This old page isn't behind the sign-in yet/);
+assert.equal(hq.$('rsm-change'), null); hq.$('rsm-back').click(); assert.equal(hq.held(), '');
+
 console.log('menu and view as: all checks pass' + (real ? ' on ' + real.length + ' real sales lines' : '')); process.exit(0);

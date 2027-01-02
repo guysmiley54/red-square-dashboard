@@ -9,12 +9,18 @@
    the page's bar is just its own buttons. The name at the right opens one panel: view as, the old pages not yet
    moved in, and sign out. If this file fails to load, every page still works with its own title and sign-out.
 
+   Cambridge Central and Glenorchy HQ are still the old pages on the public Sheets, with no sign-in of their own.
+   They load this file with data-page="central" or "hq" and it puts the same bar on them from the answer kept on
+   this device, so moving between sections looks and works the same. Under the bar their own Sales and Order
+   buttons are hidden (Sales is the dashboard's, ordering is parked). They are not guarded by the database, and
+   the view-as bar says so.
+
    View as. The owner picks a role and venues. The choice is kept for this tab only (sessionStorage "rs-view-as",
    for example "chef:1,2") and the page reloads. Each page sends it with every question it asks the database,
    and the database then answers as it would answer that person. Anyone else's login sending it changes nothing. */
 (function () {
   "use strict";
-  var KEY = "rs-view-as", BUILD = "menu-021658";
+  var KEY = "rs-view-as", BUILD = "menu-021708";
   var SECTIONS = { sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"],
     central: ["Central", "order-builder.html"], hq: ["HQ", "glenorchy-hq.html"],     // the old pages, until Buying replaces them
     money: ["Money", "suppliers.html"] };
@@ -40,6 +46,11 @@
       "body.rs-on>header h1,body.rs-on>header .dot,body.rs-on>header .sq,body.rs-on>header button[onclick='signOut()'],body.rs-on>header #out{display:none!important}" +
       "body.rs-sales>header .bld{flex:1 1 auto}body.rs-sales>header{min-height:52px}body.rs-roster>header{justify-content:flex-end}" +
       "body.rs-money>header>a:first-child::after{content:'Overview';border:1px solid #555;border-radius:6px;padding:5px 10px;font-size:12px}" +
+      /* the old buying pages: their home link becomes Overview, and the two buttons the dashboard replaces go */
+      "body.rs-central>header .brand::before,body.rs-hq>header .brand::before{content:'Overview';border:1px solid #555;border-radius:6px;padding:6px 11px;font-size:12px}" +
+      "body.rs-central>header a.hbtn[onclick=\"go('sales')\"],body.rs-central>header a.hbtn[onclick=\"go('order')\"],body.rs-hq>header a.hbtn[onclick=\"go('sales')\"],body.rs-hq>header a.hbtn[onclick=\"go('order')\"]{display:none!important}" +
+      /* one look for every page's own buttons */
+      "body.rs-sales>header button,body.rs-roster>header button{background:none;border:1px solid #555;color:#fff;border-radius:6px;padding:6px 11px;font-size:12px;font-weight:400;min-height:0}" +
       "#rs-menu{background:#0b0b0b;color:#fff;display:flex;align-items:center;gap:2px;padding:0 12px;min-height:42px;overflow-x:auto;white-space:nowrap;font:600 13px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}" +
       "#rs-menu a{color:#bdbab4;text-decoration:none;padding:13px 10px 11px;border-bottom:2px solid transparent}#rs-menu a:hover{color:#fff}" +
       "#rs-menu a.on{color:#fff;border-bottom-color:#c8102e}" +
@@ -47,7 +58,7 @@
       "#rs-menu a.rsm-brand i{width:12px;height:12px;background:#c8102e;border-radius:3px;display:block;flex:none}" +
       "#rs-menu{scrollbar-width:none}#rs-menu::-webkit-scrollbar{display:none}" +
       "#rs-menu .rsm-right{margin-left:auto;display:flex;align-items:center;padding:6px 0 6px 12px;position:sticky;right:0;background:linear-gradient(90deg,rgba(11,11,11,0),#0b0b0b 12px)}" +
-      "#rs-menu button,#rs-view button,#rs-panel button{font:600 12px/1 inherit;font-family:inherit;border:none;border-radius:8px;padding:7px 11px;cursor:pointer;background:#2a2927;color:#fff}" +
+      "#rs-menu button,#rs-view button,#rs-panel button{font-size:12px;font-weight:600;line-height:1;font-family:inherit;border:none;border-radius:8px;padding:7px 11px;cursor:pointer;background:#2a2927;color:#fff}" +
       "#rs-view{background:#ffd34d;color:#141414;padding:9px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font:500 13px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}" +
       "#rs-view.bad{background:#c8102e;color:#fff}#rs-view button{background:#141414}#rs-view.bad button{background:#fff;color:#141414}#rs-view span{flex:1 1 240px}" +
       "#rs-panel{background:#fff;color:#141414;border-bottom:1px solid #e4e2dc;padding:14px 20px;font:500 13px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}" +
@@ -79,9 +90,9 @@
 
     var bar = box("rs-view"), local = view(), html = "", bad = false;
     if (me && me.viewing) {
-      if (me.viewing.role && me.viewing.venues.length) html = "<span>Viewing as <b>" + esc(ROLES[me.viewing.role] || me.viewing.role) + "</b> at " + esc(list(names(me, me.viewing.venues))) + ". This is what that login gets from the database.</span>";
+      if (me.viewing.role && me.viewing.venues.length) html = "<span>Viewing as <b>" + esc(ROLES[me.viewing.role] || me.viewing.role) + "</b> at " + esc(list(names(me, me.viewing.venues))) + (cur.sb ? ". This is what that login gets from the database." : ". This old page isn't behind the sign-in yet, so it shows everyone the same.") + "</span>";
       else { bad = true; html = "<span>That view couldn't be read, so nothing is showing.</span>"; }
-      html += '<button type="button" id="rsm-change">Change</button><button type="button" id="rsm-back">Back to me</button>';
+      html += (cur.sb ? '<button type="button" id="rsm-change">Change</button>' : "") + '<button type="button" id="rsm-back">Back to me</button>';
     } else if (me && local && me.switch) { bad = true; html = "<span>View as didn't reach the database. This is your own view, not theirs.</span>" + '<button type="button" id="rsm-back">Clear it</button>'; }
     else if (me && local) setView("");                       // not the owner's login: the choice means nothing here
     if (html) { bar.className = bad ? "bad" : ""; bar.innerHTML = html; nav.insertAdjacentElement("afterend", bar); } else if (bar.parentNode) bar.remove();
@@ -94,7 +105,7 @@
   function panel(me) {
     var p = box("rs-panel");
     if (!panelOpen) { if (p.parentNode) p.remove(); return; }
-    var canView = me && me.switch && me.everywhere, now = me && me.viewing || {}, vs = now.venues || [], h = "";
+    var canView = me && me.switch && me.everywhere && cur.sb, now = me && me.viewing || {}, vs = now.venues || [], h = "";
     if (canView) h += '<div class="rsm-sec"><b>View the dashboard as</b>' +
       '<div class="rsm-row">' + Object.keys(ROLES).map(function (r) { return '<label><input type="radio" name="rsm-role" value="' + r + '"' + (now.role === r ? " checked" : "") + "> " + ROLES[r] + "</label>"; }).join("") + "</div>" +
       '<div class="rsm-row">' + me.everywhere.map(function (v) { return '<label><input type="checkbox" name="rsm-venue" value="' + v.id + '"' + (vs.indexOf(v.id) >= 0 ? " checked" : "") + "> " + esc(v.name) + "</label>"; }).join("") + "</div>" +
@@ -122,6 +133,15 @@
     if (typeof window.signOut === "function") window.signOut();
     else if (out) out.click();
     else if (cur.sb) cur.sb.auth.signOut({ scope: "local" });
+    else { tokenKeys().forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* storage off */ } }); show(cur.page); try { location.href = "./"; } catch (e) { /* stay put */ } }
+  }
+  /* Pages with no sign-in of their own: who this device is signed in as, if anyone. A shared device left idle counts as nobody. */
+  function tokenKeys() { var out = []; try { for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (/^sb-.+-auth-token$/.test(k)) out.push(k); } } catch (e) { /* storage off */ } return out; }
+  function deviceUid() {
+    try {
+      if (localStorage.getItem("bg-shared") === "1" && Date.now() - (+localStorage.getItem("bg-seen") || 0) > 15 * 60000) return null;
+      var k = tokenKeys()[0], t = k && JSON.parse(localStorage.getItem(k) || "null"); return t && t.user && t.refresh_token ? t.user.id : null;
+    } catch (e) { return null; }
   }
 
   /* Switch and start the page again, so nothing loaded as one person is left on screen for the other. */
@@ -146,4 +166,7 @@
     /* For a page's own "view as" buttons: viewAs("chef:1") or viewAs("") to go back. */
     viewAs: go };
   if (typeof window.rsReady === "function") window.rsReady();
+  var own = document.querySelector('script[src^="menu.js"][data-page]');
+  if (own) { var start = function () { show(own.getAttribute("data-page"), deviceUid(), null); };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start); else start(); }
 })();
