@@ -227,7 +227,7 @@
 
    The page is PUBLIC. No credential belongs in it.
    ===================================================================================== */
-const BUILD_ID="build-v61-1135-preview"; console.log("Cambridge Central "+BUILD_ID);
+const BUILD_ID="build-v61-1859-preview"; console.log("Cambridge Central "+BUILD_ID);
 {const e=document.getElementById("buildtag"); if(e) e.textContent=BUILD_ID;}
 
 /* BUDGET VIEW (Adrian, 5 Nov 2026). Everything built 4–5 Nov — spend forecast like income, Budget/wk per
@@ -1433,7 +1433,7 @@ function renderFilters(){
   if(!isOrderingRoute(h)){ document.getElementById("filters").innerHTML=rangeBar(); return; }
   document.getElementById("filters").innerHTML=`
     <span class="chip sm on" style="cursor:default" title="Ordering for delivery to ${esc(TAG.name)}">Tag: ${esc(TAG.short)}</span>
-    <span class="chip sm" style="cursor:default;background:#f7f6f3">Books: ${esc(ENTITY)}</span>
+    <span class="chip sm" style="cursor:default;background:#f7f6f3">Books: ${esc(LEDGER_VENUES.join(" + "))}</span>
     <span style="flex:1"></span>
     <span class="chip sm" onclick="stepWeek(-1)">‹</span>
     <span class="chip sm on" style="cursor:default">${esc(weekLabel(currentWeek()))}</span>
@@ -2168,7 +2168,7 @@ function spendRows(range){
 function rangeBar(){
   const r=reportRange(), o=RANGE.off||0, step=RANGE.kind!=="all";
   const chip=(k,l)=>`<span class="chip sm ${RANGE.kind===k?"on":""}" onclick="setRangeKind('${k}')">${l}</span>`;
-  return `<span class="chip sm" style="cursor:default;background:#f7f6f3">Books: ${esc(ENTITY)}</span>
+  return `<span class="chip sm" style="cursor:default;background:#f7f6f3">Books: ${esc(LEDGER_VENUES.join(" + "))}</span>
     <span style="color:var(--line)">|</span>
     ${step?`<span class="chip sm" onclick="shiftRange(-1)" title="Previous period">‹</span>`:""}
     ${chip("week","Week")}${chip("month","Month")}${chip("quarter","Quarter")}${chip("all","All time")}
