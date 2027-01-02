@@ -99,13 +99,17 @@ grant execute on function private.is_owner(), private.my_venues(), private.can_s
 
 /* Who is asking and what the menu should show. The menu only draws what this says: the sections
    themselves are still guarded by their own rules.
-   switch: this login may use "view as" (the owner, whether or not it is on right now). */
+   switch: this login may use "view as" (the owner, whether or not it is on right now).
+   central and hq are the old Cambridge Central and Glenorchy HQ pages, listed by venue so the menu can link
+   them. They still read the public Sheets and are NOT guarded by the database. Buying replaces them. */
 create or replace function public.me()
 returns json language sql stable security definer set search_path = '' as $$
   with w as (
     select private.is_owner() as owner, private.viewing() as viewing,
            exists (select 1 from private.my_venues()) as has_venue,
-           exists (select 1 from public.roster_teams t where private.can_see_team(t.venue_id, t.area)) as has_team
+           exists (select 1 from public.roster_teams t where private.can_see_team(t.venue_id, t.area)) as has_team,
+           exists (select 1 from public.venues x where x.code in ('cambridge', 'luma') and x.id in (select private.my_venues())) as central,
+           exists (select 1 from public.venues x where x.code = 'glenorchy' and x.id in (select private.my_venues())) as hq
   )
   select json_build_object(
     'name', (select display_name from public.app_users where user_id = (select auth.uid())),
@@ -120,7 +124,7 @@ returns json language sql stable security definer set search_path = '' as $$
     'everywhere', case when private.real_owner() then
                     (select json_agg(json_build_object('id', v.id, 'name', v.name) order by v.sort_order) from public.venues v) end,
     'sections', (select coalesce(json_agg(s.k order by s.n), '[]'::json)
-                 from (values (1, 'sales', w.has_venue), (2, 'roster', w.has_team), (3, 'money', w.owner)) s(n, k, ok)
+                 from (values (1, 'sales', w.has_venue), (2, 'roster', w.has_team), (3, 'central', w.central), (4, 'hq', w.hq), (5, 'money', w.owner)) s(n, k, ok)
                  where s.ok))
   from w;
 $$;

@@ -45,7 +45,7 @@
 <script>
 /* The front door of the Red Square Dashboard. One sign-in opens every section, and the database says which
    sections a login gets (me() in supabase/view-as.sql). This page only draws that answer. */
-const BUILD = "home-021640";
+const BUILD = "home-021651";
 console.log("dashboard home " + BUILD);
 const DB = { ref:"avnxhtuopruolpwzmgdl",
   url:"https://avnxhtuopruolpwzmgdl.supabase.co",
@@ -74,8 +74,10 @@ function list(a){ return a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+
 const TILES={
   sales:["Sales","sales.html",function(me){ return me.owner?"What sold and what it cost in wages, across all three venues.":"What sold at "+list(me.venues.map(function(v){ return v.name; }))+", by day, week and month."; }],
   roster:["Roster","roster-check.html",function(me){ return me.owner?"Next week's rosters against expected sales and the wage target.":"Your team's roster against the sales we expect."; }],
+  central:["Cambridge Central","order-builder.html",function(){ return "Buying for the Cambridge kitchen and Luma: the week's spend and what to watch. Still the old page, so it opens without this menu."; }],
+  hq:["Glenorchy HQ","glenorchy-hq.html",function(){ return "Buying for the Glenorchy kitchen: the week's spend and what to watch. Still the old page, so it opens without this menu."; }],
   money:["Money","suppliers.html",function(){ return "Suppliers, invoices and the P&L. Your login only."; }] };
-const OLD=[["Cambridge Central","order-builder.html"],["Glenorchy HQ","glenorchy-hq.html"],["Staff & Wastage Explorer","staff-explorer.html"],["Invoices to pay","payables.html"],["KPI dashboard","kpi.html"]];
+const OLD=[["Staff & Wastage Explorer","staff-explorer.html"],["Invoices to pay","payables.html"],["KPI dashboard","kpi.html"]];
 const ROLES={chef:"Head chef",foh:"FOH manager"};
 
 function draw(){

@@ -126,17 +126,17 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   for (const e of [asFoh, asChef]) for (const k of ['write own access', 'write own role', 'write team access', 'write budget', 'write special day', 'write item map', 'write sales'])
     assert(e[k] === 0 || /ERROR/.test(e[k]), "while viewing, the owner cannot change " + k + ": " + JSON.stringify(e[k]));
   assert.deepEqual(asFoh.me, { name: 'Own', role: 'foh', owner: false, switch: true, viewing: { role: 'foh', venues: [1] }, venues: [{ id: 1, name: 'Red Square Cambridge' }],
-    everywhere: [{ id: 1, name: 'Red Square Cambridge' }, { id: 2, name: 'Luma Kitchen' }, { id: 3, name: 'Red Square Glenorchy' }], sections: ['sales', 'roster'] });
-  assert.deepEqual(real[F].me, { name: 'Fay', role: 'foh', owner: false, switch: false, viewing: null, venues: [{ id: 1, name: 'Red Square Cambridge' }], everywhere: null, sections: ['sales', 'roster'] });
-  assert.deepEqual(asChef.me.viewing, { role: 'chef', venues: [1, 2] }); assert.deepEqual(asChef.mine.teams.map(t => t.venue + t.area), ['1Kitchen', '2BOH']);
+    everywhere: [{ id: 1, name: 'Red Square Cambridge' }, { id: 2, name: 'Luma Kitchen' }, { id: 3, name: 'Red Square Glenorchy' }], sections: ['sales', 'roster', 'central'] });
+  assert.deepEqual(real[F].me, { name: 'Fay', role: 'foh', owner: false, switch: false, viewing: null, venues: [{ id: 1, name: 'Red Square Cambridge' }], everywhere: null, sections: ['sales', 'roster', 'central'] });
+  assert.deepEqual(asChef.me.viewing, { role: 'chef', venues: [1, 2] }); assert.deepEqual(asChef.me.sections, ['sales', 'roster', 'central']); assert.deepEqual((await everything(O, 'chef:2')).me.sections, ['sales', 'roster', 'central'], 'Luma buys through Cambridge'); assert.deepEqual(asChef.mine.teams.map(t => t.venue + t.area), ['1Kitchen', '2BOH']);
   assert.equal(asChef.wages.split('\n').length, 1, 'no wages'); assert.equal(asChef['table invoices'], 0); assert.equal(asChef['table shifts'], 0); assert.equal(asChef['table roster_shifts'], 0);
   assert.equal(asChef.days.split('\n').length, 57, 'venues 1 and 2, not 3'); assert(!/Glenorchy/.test(asChef.days));
   assert.match(asFoh['check 1 Kitchen'], /ERROR.*access/); assert.match(asFoh['check 3 FOH'], /ERROR.*access/); assert.equal(asFoh['write note 1'], 'done'); assert.match(asFoh['write note 3'], /ERROR.*access/);
-  const glen = await everything(O, 'foh:3'); assert.deepEqual(glen.me.sections, ['sales'], 'no roster team at Glenorchy yet'); assert.deepEqual(glen.start.venues, ['Red Square Glenorchy']);
+  const glen = await everything(O, 'foh:3'); assert.deepEqual(glen.me.sections, ['sales', 'hq'], 'no roster team at Glenorchy yet'); assert.deepEqual(glen.start.venues, ['Red Square Glenorchy']);
 
   // 3. The owner back as the owner
   const me = (await as(O, null, 'select me() j'))[0].j;
-  assert.deepEqual([me.role, me.owner, me.switch, me.viewing, me.venues.length, me.sections], ['owner', true, true, null, 3, ['sales', 'roster', 'money']]);
+  assert.deepEqual([me.role, me.owner, me.switch, me.viewing, me.venues.length, me.sections], ['owner', true, true, null, 3, ['sales', 'roster', 'central', 'hq', 'money']]);
   for (const h of ['{}', '', '{"x-view-as":""}', '{"x-view-as":"  "}']) { await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('request.headers', $2, false)`, [O, h]);
     await db.exec('set role authenticated'); const r = (await db.query('select me() j')).rows[0].j; await db.exec('reset role'); assert.deepEqual([r.owner, r.viewing], [true, null], 'headers ' + h); }
 

@@ -10,8 +10,10 @@
    and the database then answers as it would answer that person. Anyone else's login sending it changes nothing. */
 (function () {
   "use strict";
-  var KEY = "rs-view-as", BUILD = "menu-021640";
-  var SECTIONS = { home: ["Home", "./"], sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"], money: ["Money", "suppliers.html"] };
+  var KEY = "rs-view-as", BUILD = "menu-021651";
+  var SECTIONS = { home: ["Home", "./"], sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"],
+    central: ["Central", "order-builder.html"], hq: ["HQ", "glenorchy-hq.html"],     // the old pages, until Buying replaces them
+    money: ["Money", "suppliers.html"] };
   var ROLES = { chef: "Head chef", foh: "FOH manager" };
   var cur = { page: "", uid: null, sb: null }, turn = 0, last = null, panelOpen = false;
 
