@@ -24,7 +24,7 @@
    and the database then answers as it would answer that person. Anyone else's login sending it changes nothing. */
 (function () {
   "use strict";
-  var KEY = "rs-view-as", LAST = "rs-view-last", BUILD = "menu-021742";
+  var KEY = "rs-view-as", LAST = "rs-view-last", BUILD = "menu-030127";
   var SECTIONS = { sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"],
     central: ["Central", "order-builder.html"], hq: ["HQ", "glenorchy-hq.html"],     // the old pages, until Buying replaces them
     money: ["Money", "suppliers.html"] };
@@ -88,7 +88,9 @@
   function draw(me) {
     if (!document.body) return;
     css(); last = me; mark(true);
-    var nav = box("rs-menu"), want = me ? me.sections || [] : SECTIONS[cur.page] ? [cur.page] : [];
+    var nav = box("rs-menu"), want = me ? (me.sections || []).slice() : SECTIONS[cur.page] ? [cur.page] : [];
+    /* Staff land on their buying page, so it leads their menu. The owner lands on Sales and keeps the usual order. */
+    if (me && !me.owner) want = want.filter(function (k) { return k === "central" || k === "hq"; }).concat(want.filter(function (k) { return k !== "central" && k !== "hq"; }));
     nav.innerHTML = '<a class="rsm-brand" href="./"><i></i><span>Red Square Dashboard</span></a>' +
       want.filter(function (k) { return SECTIONS[k]; }).map(function (k) { return '<a href="' + SECTIONS[k][1] + '"' + (k === cur.page ? ' class="on"' : "") + ">" + SECTIONS[k][0] + "</a>"; }).join("") +
       '<div class="rsm-right">' + pill(me) + '<button type="button" id="rsm-me">' + esc(me && me.name || "Account") + " &#9662;</button></div>";
