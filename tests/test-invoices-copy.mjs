@@ -39,8 +39,11 @@ const S = real || {
 const num = s => Number(String(s).replace(/[$,]/g, '')), pad = (r, n) => Array.from({ length: n }, (_, i) => r[i] ?? '');
 const tab = name => S[name] && ({ getDataRange: () => { const n = Math.max(...S[name].map(r => r.length)), t = S[name].map(r => pad(r, n));
   return { getDisplayValues: () => t, getValues: () => t.map(r => r.map(c => /^-?[\d,]*\.?\d+$/.test(c) ? num(c) : c)) }; } });
+const WK = [['10e898xL_QX9THVnxE3UJPdIe5uY7qBvC6PJfdn4k6qQ', 345653728, 'WeeklyCambridge'], ['1WQF6KzCH8JqV3q2ssr0RE8Qsn1fwF6lI6g0NAoMLWUo', 369747867, 'WeeklyGlenorchy']];
+S.WeeklyCambridge ||= [['Timestamp', 'Week Ending', 'Total Gross Sales - Cafe', 'Wage cost Cafe', 'Total Gross Sales - Luma', 'Wage cost Luma', 'Email'], ['04/01/2027 9:00:00', '03/01/2027', '$50,000.00', '15000', '9000', '3000', 'a@b.c'], [], ['x', 'not a date', '1', '1', '1', '1']];
+S.WeeklyGlenorchy ||= [['Timestamp', 'Week Ending', 'Total Gross Sales', 'Wage cost'], [], ['04/01/2027 9:00:00', '03/01/2027', '40000', '12000']];
 let sent = [], trig = ['pushSheets', 'pushShifts'].map(f => ({ getHandlerFunction: () => f })), queue = Promise.resolve(), logs = []; const props = {}, made = [];
-const x = { Logger: { log: t => logs.push(t) }, SF: { SPREADSHEET_ID: 'sales' }, SpreadsheetApp: { openById: () => ({ getSheetByName: tab }) },
+const x = { Logger: { log: t => logs.push(t) }, SF: { SPREADSHEET_ID: 'sales' }, SpreadsheetApp: { openById: id => ({ getSheetByName: tab, getSheets: () => WK.filter(w => w[0] === id).map(w => ({ getSheetId: () => w[1], ...tab(w[2]) })) }) },
   Utilities: { DigestAlgorithm: {}, Charset: {}, computeDigest: (a, t) => crypto.createHash('md5').update(t).digest(), base64Encode: b => b.toString('base64') },
   ScriptApp: { getProjectTriggers: () => trig, deleteTrigger: t => { trig = trig.filter(y => y !== t); }, newTrigger: f => ({ timeBased: () => ({ everyHours: h => ({ create: () => made.push([f, h]) }) }) }) } };
 vm.createContext(x); vm.runInContext(read('apps-script/sales-feed/invoices-copy.gs'), x);
@@ -93,6 +96,13 @@ S.Invoices = [keep[0].map(c => c === 'total' ? '2' : c), ...keep.slice(1)]; asse
 const cfg = S.ProductMerge; S.ProductMerge = [['2', 'match', 'into'], ...cfg.slice(1)]; for (const k in props) delete props[k];
 assert.throws(() => x.pushSheets(), /ProductMerge has no supplier column/); assert(sent.some(s => s[1].p_name === 'FixedCosts') && sent.some(s => s[0].includes('sync_invoices'))); sent = []; S.ProductMerge = cfg;
 await assert.rejects(as('service_role', '', `select sync_sales_lists('[]','[["a","b"]]')`), /Kept what was there/); assert((await one('select count(*)::int n from sales_overrides')).n > 0);
+
+// Weekly forms: the first columns only, dated weeks only. A sheet that isn't the form is refused.
+const wk = Object.fromEntries((await db.query(`select name, rows from sheet_tabs where name like 'Weekly%'`)).rows.map(r => [r.name, r.rows]));
+for (const [, , n] of WK) { const want = S[n].filter((r, i) => i === 0 || /^\d+\/\d+\/\d+|^\d{4}-/.test(r[1] || '')).map(r => pad(r, n === 'WeeklyCambridge' ? 6 : 4)); assert.deepEqual(wk[n], want, n); assert(want.length > 1); }
+const wc = S.WeeklyCambridge; S.WeeklyCambridge = [['Timestamp', 'Something else', 'a', 'b', 'c', 'd'], ...wc.slice(1)]; for (const k in props) delete props[k];
+assert.throws(() => x.pushWeeklyTabs(), /WeeklyCambridge doesn't look like the weekly form/); assert(sent.some(s => s[1].p_name === 'WeeklyGlenorchy'), 'the other form still goes'); sent = []; S.WeeklyCambridge = wc;
+WK[1][1] = 1; assert.throws(() => x.pushWeeklyTabs(), /WeeklyGlenorchy: form sheet not found/); WK[1][1] = 369747867; sent = [];
 
 // Who can read.
 for (const t of ['invoices', 'invoice_lines', 'sheet_tabs']) {

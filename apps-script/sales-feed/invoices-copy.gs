@@ -4,6 +4,7 @@
  * Copies these across every hour, and only what has changed:
  *   BG Ops Data    Invoices, InvoiceLines, and the small lists in IC.TABS
  *   BG Sales Data  Overrides and ItemMap
+ *   The two weekly sales and wages form sheets (IC.WEEKLY)
  * The Sheets stay the originals. This never writes to a Sheet and never
  * touches the invoice processor.
  *
@@ -29,7 +30,11 @@ var IC = {
   // Columns each list must have. Without them it isn't that list, or an import hasn't loaded.
   TABS: { SupplierConfig: ["supplier", "merge_into"], ProductMerge: ["supplier", "match", "into"],
           ManualPurchases: ["date", "shop", "venue", "amount"], Sales: ["date", "venue", "sales"],
-          StaffInvoices: ["date", "venue", "supplier", "amount"], FixedCosts: ["name", "basis", "amount"] }
+          StaffInvoices: ["date", "venue", "supplier", "amount"], FixedCosts: ["name", "basis", "amount"] },
+  // The weekly sales and wages forms, one response sheet per site. The pages read them by position
+  // (week ending, then sales and wages per venue), so only those first columns go across.
+  WEEKLY: [{ name: "WeeklyCambridge", id: "10e898xL_QX9THVnxE3UJPdIe5uY7qBvC6PJfdn4k6qQ", gid: 345653728, cols: 6 },
+           { name: "WeeklyGlenorchy", id: "1WQF6KzCH8JqV3q2ssr0RE8Qsn1fwF6lI6g0NAoMLWUo", gid: 369747867, cols: 4 }]
 };
 
 /** A tab as shown and as stored, with the place of each named column. Stops if one is missing. */
@@ -155,7 +160,24 @@ function icAll_(jobs) {
   if (bad.length) throw new Error(bad.join(" | "));
 }
 
-function pushSheets() { icAll_([pushInvoices, pushSalesLists, pushOpsTabs]); }
+function pushWeeklyTabs() {
+  icAll_(IC.WEEKLY.map(function (w) {
+    return function () {
+      var tab = SpreadsheetApp.openById(w.id).getSheets().filter(function (s) { return s.getSheetId() === w.gid; })[0];
+      if (!tab) throw new Error(w.name + ": form sheet not found. Nothing sent.");
+      var shown = tab.getDataRange().getDisplayValues();
+      if (shown.length < 2 || shown[0].length < w.cols || !/week ending/i.test(shown[0][1])) {
+        throw new Error(w.name + " doesn't look like the weekly form. Nothing sent.");
+      }
+      // The heading, then every week with a date the pages can place.
+      var rows = shown.filter(function (r, i) { return i === 0 || icDate_(r[1]); })
+        .map(function (r) { return r.slice(0, w.cols); });
+      icSend_(w.name, "sync_tab", { p_name: w.name, p_rows: rows });
+    };
+  }));
+}
+
+function pushSheets() { icAll_([pushInvoices, pushSalesLists, pushOpsTabs, pushWeeklyTabs]); }
 
 function installSheetsTrigger() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
