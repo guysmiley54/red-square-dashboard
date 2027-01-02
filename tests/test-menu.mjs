@@ -84,8 +84,11 @@ const idle = p => until(() => true, 'x');
 // 1. The front door opens the login's first section. Nothing else is on it.
 const door = async (o, what) => { const q = await open('index.html', o); await until(what(q), 'front door ' + JSON.stringify(o).slice(0, 60)); assert.deepEqual(q.errs, []); return q; };
 let p = await door({ uid: O }, q => () => /Opening Sales/.test(q.text())); assert.equal(p.$('rs-menu'), null); assert.equal(p.sent.rest, undefined, 'no view-as line unless one is chosen');
-p = await door({ uid: G }, q => () => /Opening Sales/.test(q.text()));
-p = await door({ uid: O, view: 'foh:3' }, q => () => /Opening Sales/.test(q.text())); assert.deepEqual([p.sent.rest, p.sent.auth], ['foh:3', null], 'the line goes to the database and not to the sign-in service');
+// staff land on their buying page, every time; so does the owner when viewing as them
+p = await door({ uid: G }, q => () => /Opening Glenorchy HQ/.test(q.text())); p = await door({ uid: F }, q => () => /Opening Cambridge Central/.test(q.text())); p = await door({ uid: K }, q => () => /Opening Cambridge Central/.test(q.text()));
+p = await door({ uid: G, store: { ['rs-me:' + G + ':']: JSON.stringify({ owner: false, sections: ['sales', 'hq'] }) } }, q => () => /Opening Glenorchy HQ/.test(q.text()));
+p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ owner: true, sections: ['sales', 'roster', 'central', 'hq', 'money'] }) } }, q => () => /Opening Sales/.test(q.text()));
+p = await door({ uid: O, view: 'foh:3' }, q => () => /Opening Glenorchy HQ/.test(q.text())); assert.deepEqual([p.sent.rest, p.sent.auth], ['foh:3', null], 'the line goes to the database and not to the sign-in service');
 // already signed in and the landing place is known: no question asked, no sign-in code waited for
 calls = []; p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ sections: ['roster', 'money'] }) } }, q => () => /Opening Roster/.test(q.text())); assert.equal(calls.length, 0);
 // a shared device left idle goes back to the sign-in instead
@@ -98,6 +101,7 @@ p = await door({ uid: O, view: 'boss:1' }, q => () => /opens nothing/.test(q.tex
 p = await open('index.html'); await until(() => p.$('signin'), 'sign-in form'); assert.equal(p.$('rs-menu'), null);
 const form = async (q, email, pw) => { await until(() => q.$('signin') && !q.w.document.querySelector('#signin button').disabled, 'form'); const f = q.$('signin'); f.elements.email.value = email; f.elements.pw.value = pw; f.dispatchEvent(new q.w.Event('submit', { cancelable: true })); };
 await form(p, O, 'no'); await until(() => /don't match/.test(p.text()), 'wrong password'); await form(p, O, 'ok'); await until(() => /Opening Sales/.test(p.text()), 'signed in');
+p = await open('index.html'); await form(p, G, 'ok'); await until(() => /Opening Glenorchy HQ/.test(p.text()), 'staff signed in');
 for (const k of ['sales.html', 'roster-check.html', 'order-builder.html', 'glenorchy-hq.html', 'suppliers.html', 'staff-explorer.html', 'payables.html', 'kpi.html']) assert(fs.existsSync(root + k), k + ' exists');
 for (const m of [...MENU.matchAll(/"([a-z-]+\.html)"/g), ...rd('index.html').matchAll(/"([a-z-]+\.html)"/g)]) assert(fs.existsSync(root + m[1]), m[1] + ' exists');
 

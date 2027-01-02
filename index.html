@@ -30,9 +30,9 @@
 <div class="wrap"><div id="app"><div class="muted">Loading&hellip;</div></div><div class="bld" id="bld"></div></div>
 
 <script>
-/* The front door of the Red Square Dashboard. Sign in here and it opens the first section your login gets
+/* The front door of the Red Square Dashboard. Sign in here and it opens where your login lands: the buying page for staff, Sales for the owner
    (me() in supabase/view-as.sql says which). Already signed in on this device: it goes straight there. */
-const BUILD = "home-021658";
+const BUILD = "home-021741";
 console.log("dashboard home " + BUILD);
 const DB = { ref:"avnxhtuopruolpwzmgdl",
   url:"https://avnxhtuopruolpwzmgdl.supabase.co",
@@ -60,7 +60,10 @@ function list(a){ return a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+
 
 const HREF={sales:"sales.html",roster:"roster-check.html",central:"order-builder.html",hq:"glenorchy-hq.html",money:"suppliers.html"};
 const NAME={sales:"Sales",roster:"Roster",central:"Cambridge Central",hq:"Glenorchy HQ",money:"Money"};
-function first(me){ const k=(me&&me.sections||[]).filter(function(x){ return HREF[x]; })[0]; return k||""; }
+/* Where a login lands. Staff open on their buying page (Cambridge Central or Glenorchy HQ) every time; the owner opens on Sales. */
+function first(me){ const s=(me&&me.sections||[]).filter(function(x){ return HREF[x]; }); if(!s.length) return "";
+  if(!me.owner){ const buy=s.filter(function(x){ return x==="central"||x==="hq"; })[0]; if(buy) return buy; }
+  return s[0]; }
 function openSection(k){ app.innerHTML='<div class="muted">Opening '+NAME[k]+'&hellip;</div>'; location.replace(HREF[k]); }
 function nothing(me){
   app.innerHTML='<div class="card"><b>'+(me.viewing?"This view opens nothing.":"Your login isn't set up with a venue yet.")+'</b><div class="muted" style="margin-top:6px">'+(me.viewing?"Use Back to me above, then pick a role and a venue.":"Ask Adrian to add one, then reload this page.")+'</div><div style="margin-top:12px"><button class="quiet" onclick="signOut()">Sign out</button></div></div>';
