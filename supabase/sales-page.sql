@@ -5,6 +5,7 @@
    3. sales_days: the sales lines for the days asked for, as CSV.
    Both functions run as the person signed in, so the access rules still decide what comes back. */
 
+-- Replaced since by supabase/view-as.sql (the owner's "view as"). If this file is run again, run that one after it.
 create or replace function private.my_venues()
 returns setof smallint language sql stable security definer set search_path = '' as $$
   select v.id from public.venues v where private.is_owner()

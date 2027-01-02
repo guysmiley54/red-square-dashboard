@@ -10,6 +10,7 @@ sales = open("sales.html", encoding="utf-8").read()
 pick = lambda pat: re.search(pat, sales).group(1)          # one copy of the connection details, from sales.html
 DB = pick(r'(const DB = \{[^;]+\};[^\n]*)'); LIB = pick(r'(const LIB = "[^"]+";)'); HASH = pick(r'(const LIB_HASH = "[^"]+";)')
 IDLE = pick(r'(const SHARED_IDLE_MIN *= *\d+;)')
+VIEW = pick(r'(/\* View as: [\s\S]*?:undefined; \})')   # the owner's "view as", same code as sales.html
 
 def swap(old, new, count=1):
     global s
@@ -29,6 +30,7 @@ swap('''<a class="hbtn" id="aibtn" onclick="analyseScreen()" style="cursor:point
      '''<a class="hbtn" id="aibtn" onclick="analyseScreen()" style="cursor:pointer">✨ Analyse</a>
   <button onclick="signOut()">sign out</button>''')
 swap(re.search(r'const BUILD_ID = "[^"]+";', s).group(0), 'const BUILD_ID = "%s";' % build)
+swap('<title>Supplier Explorer</title>', '<title>Supplier Explorer</title>\n<script async src="menu.js"></script>')
 swap('''    venues:[{name:"Red Square Cambridge", sales:2, wages:3},''', '''    tab:"WeeklyCambridge",
     venues:[{name:"Red Square Cambridge", sales:2, wages:3},''')
 swap('''    venues:[{name:"Red Square Glenorchy", sales:2, wages:3}] }''', '''    tab:"WeeklyGlenorchy",
@@ -79,6 +81,9 @@ loadAll();
 ''' + LIB + '''
 ''' + HASH + '''
 ''' + IDLE + '''
+''' + VIEW + '''
+function menu(){ if(window.RS) window.RS.show("money",UID,UID&&SB?SB:null); }
+window.rsReady=menu;
 let SB=null, UID=null, DB_START=null, signedIn, SIGNED_IN=new Promise(function(ok){ signedIn=ok; });
 const store={ get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
               set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){ /* storage off */ } },
@@ -102,7 +107,7 @@ async function dbTab(name){
 function clearScreen(){
   UID=null; DB_START=null; SIGNED_IN=new Promise(function(ok){ signedIn=ok; });
   INV=[]; LINES=[]; byNumber={}; SALES=[]; STAFF=[]; SHIFTS=[]; SHIFTS_OK=false; FIXED=[];
-  document.body.classList.add("out"); document.getElementById("filters").innerHTML=""; crumb("");
+  document.body.classList.add("out"); document.getElementById("filters").innerHTML=""; crumb(""); menu();
 }
 function signInForm(why,email){
   clearScreen();
@@ -120,7 +125,7 @@ function signInForm(why,email){
 }
 /* This device only: signing out the shared one must not sign out your phone. */
 async function signOut(){ const k="sb-"+DB.ref+"-auth-token"; try{ await SB.auth.signOut({scope:"local"}); }catch(e){ /* cleared below anyway */ } store.del(k); signInForm(); }
-function begin(id){ UID=id; document.body.classList.remove("out"); loadAll(); }
+function begin(id){ UID=id; document.body.classList.remove("out"); menu(); loadAll(); }
 ["pointerdown","keydown"].forEach(function(n){ document.addEventListener(n,function(){
   if(!isShared()||!UID) return; if(idleTooLong()) signOut(); else store.set("bg-seen",Date.now()); },true); });
 function checkIdle(){ if(UID&&idleTooLong()) signOut(); }
@@ -133,7 +138,7 @@ document.addEventListener("visibilitychange",checkIdle);
   const el=document.createElement("script"); el.src=LIB; el.integrity=LIB_HASH; el.crossOrigin="anonymous";
   el.onerror=function(){ document.getElementById("app").innerHTML='<div class="card">Couldn\\'t load the sign-in. Check your connection and reload.</div>'; };
   el.onload=function(){
-    SB=supabase.createClient(DB.url,DB.key); let who=null;
+    SB=supabase.createClient(DB.url,DB.key,viewOpts()); let who=null;
     SB.auth.onAuthStateChange(function(ev,ses){
       const id=ses?ses.user.id:""; if(id===who) return; who=id;      // a renewed session isn't a new sign-in
       setTimeout(function(){
@@ -144,7 +149,7 @@ document.addEventListener("visibilitychange",checkIdle);
         if(!id){ signInForm(); return; }
         if(idleTooLong()){ signOut(); return; }
         if(UID&&UID!==id) clearScreen();
-        signedIn(SB); if(!UID) begin(id);
+        signedIn(SB); if(!UID) begin(id); menu();
         SB.rpc("log_view",{p_page:"supplier-explorer"}).then(function(){},function(){});
       },0);
     });

@@ -1,5 +1,7 @@
 -- ROSTER CHECK: database side. Applied 24 December 2026 as migration roster_check.
 --
+-- (2 Jan 2027: chefs and FOH managers now do get their own venue's sales, by a user_venues row.
+--  See supabase/view-as.sql for how a staff login is set up. They still never read roster_shifts.)
 -- A manager never gets read access to roster_shifts or sales_lines. She calls
 -- roster_check(), which works out the answer inside the database and returns team
 -- totals only. Don't give her a user_venues row: that would open the raw sales lines.
@@ -114,6 +116,7 @@ create policy "owner reads day notes" on public.roster_day_notes
 create policy "owner reads page views" on public.page_views
   for select to authenticated using ((select private.is_owner()));
 
+-- Replaced since by supabase/view-as.sql (the owner's "view as"). If this is run again, run that one after it.
 create or replace function private.can_see_team(v smallint, a text)
 returns boolean language sql stable security definer set search_path = '' as $$
   select private.is_owner()

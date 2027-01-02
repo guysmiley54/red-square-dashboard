@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Supplier Explorer</title>
+<script async src="menu.js"></script>
 <style>
   :root {
     --ink:#111; --paper:#f7f6f3; --line:#ddd; --red:#c8102e; --dim:#777;
@@ -82,7 +83,7 @@
 
 <script>
 /* ================= CONFIG ================= */
-const BUILD_ID = "db-021540"; console.log("Supplier Explorer " + BUILD_ID);
+const BUILD_ID = "db-021640"; console.log("Supplier Explorer " + BUILD_ID);
 /* The header badge is filled from BUILD_ID, never typed twice. It used to be a second
    hardcoded copy of this string and silently fell six builds behind, which made a paste that
    had landed indistinguishable from one that had not. */
@@ -3436,6 +3437,12 @@ const DB = { ref:"avnxhtuopruolpwzmgdl",
 const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js";
 const LIB_HASH = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p";
 const SHARED_IDLE_MIN=15;
+/* View as: the owner's choice for this tab, sent with every question to the database (see menu.js). */
+const VIEW=(function(){ try{ return sessionStorage.getItem("rs-view-as")||""; }catch(e){ return ""; } })();
+function viewOpts(){ return VIEW?{global:{fetch:function(u,o){ o=o||{}; if(String(u&&u.url||u).indexOf("/rest/v1/")<0) return fetch(u,o);
+  const h=new Headers(o.headers||{}); h.set("x-view-as",VIEW); return fetch(u,Object.assign({},o,{headers:h})); }}}:undefined; }
+function menu(){ if(window.RS) window.RS.show("money",UID,UID&&SB?SB:null); }
+window.rsReady=menu;
 let SB=null, UID=null, DB_START=null, signedIn, SIGNED_IN=new Promise(function(ok){ signedIn=ok; });
 const store={ get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
               set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){ /* storage off */ } },
@@ -3459,7 +3466,7 @@ async function dbTab(name){
 function clearScreen(){
   UID=null; DB_START=null; SIGNED_IN=new Promise(function(ok){ signedIn=ok; });
   INV=[]; LINES=[]; byNumber={}; SALES=[]; STAFF=[]; SHIFTS=[]; SHIFTS_OK=false; FIXED=[];
-  document.body.classList.add("out"); document.getElementById("filters").innerHTML=""; crumb("");
+  document.body.classList.add("out"); document.getElementById("filters").innerHTML=""; crumb(""); menu();
 }
 function signInForm(why,email){
   clearScreen();
@@ -3477,7 +3484,7 @@ function signInForm(why,email){
 }
 /* This device only: signing out the shared one must not sign out your phone. */
 async function signOut(){ const k="sb-"+DB.ref+"-auth-token"; try{ await SB.auth.signOut({scope:"local"}); }catch(e){ /* cleared below anyway */ } store.del(k); signInForm(); }
-function begin(id){ UID=id; document.body.classList.remove("out"); loadAll(); }
+function begin(id){ UID=id; document.body.classList.remove("out"); menu(); loadAll(); }
 ["pointerdown","keydown"].forEach(function(n){ document.addEventListener(n,function(){
   if(!isShared()||!UID) return; if(idleTooLong()) signOut(); else store.set("bg-seen",Date.now()); },true); });
 function checkIdle(){ if(UID&&idleTooLong()) signOut(); }
@@ -3490,7 +3497,7 @@ document.addEventListener("visibilitychange",checkIdle);
   const el=document.createElement("script"); el.src=LIB; el.integrity=LIB_HASH; el.crossOrigin="anonymous";
   el.onerror=function(){ document.getElementById("app").innerHTML='<div class="card">Couldn\'t load the sign-in. Check your connection and reload.</div>'; };
   el.onload=function(){
-    SB=supabase.createClient(DB.url,DB.key); let who=null;
+    SB=supabase.createClient(DB.url,DB.key,viewOpts()); let who=null;
     SB.auth.onAuthStateChange(function(ev,ses){
       const id=ses?ses.user.id:""; if(id===who) return; who=id;      // a renewed session isn't a new sign-in
       setTimeout(function(){
@@ -3501,7 +3508,7 @@ document.addEventListener("visibilitychange",checkIdle);
         if(!id){ signInForm(); return; }
         if(idleTooLong()){ signOut(); return; }
         if(UID&&UID!==id) clearScreen();
-        signedIn(SB); if(!UID) begin(id);
+        signedIn(SB); if(!UID) begin(id); menu();
         SB.rpc("log_view",{p_page:"supplier-explorer"}).then(function(){},function(){});
       },0);
     });

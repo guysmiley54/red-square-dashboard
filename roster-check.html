@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Roster Check</title>
+<script async src="menu.js"></script>
 <!-- Holds no staff, pay, budget or sales data. Everything comes from the database after sign-in,
      and the database decides what each person may see. See docs/roster-check-plan.md. -->
 <style>
@@ -426,7 +427,7 @@ $("refresh").onclick = async () => {
 $("out").onclick = () => sb.auth.signOut();
 
 function signIn(why) {
-  $("refresh").hidden = $("out").hidden = true; data = me = msg = open = null; turn++;
+  $("refresh").hidden = $("out").hidden = true; data = me = msg = open = null; turn++; menu();
   app.innerHTML = '<form class="card" id="f"><label>Email<input name="email" type="email" autocomplete="username" required></label><label>Password<input name="pw" type="password" autocomplete="current-password" required></label>' + (why ? '<p class="small" style="color:var(--red)">' + esc(why) + "</p>" : "") + '<button class="btn main">Sign in</button></form>';
   $("f").onsubmit = async e => {
     e.preventDefault(); const f = e.target; f.querySelector("button").disabled = true;
@@ -434,17 +435,24 @@ function signIn(why) {
     if (error) signIn("That email and password don't match. Try again.");
   };
 }
-function start() { $("refresh").hidden = false; $("out").hidden = DEMO; load(); if (!DEMO) sb.rpc("log_view", { p_page: "roster-check" }).then(() => {}); }
+/* View as: the owner's choice for this tab, sent with every question to the database (see menu.js). */
+const VIEW=(function(){ try{ return sessionStorage.getItem("rs-view-as")||""; }catch(e){ return ""; } })();
+function viewOpts(){ return VIEW?{global:{fetch:function(u,o){ o=o||{}; if(String(u&&u.url||u).indexOf("/rest/v1/")<0) return fetch(u,o);
+  const h=new Headers(o.headers||{}); h.set("x-view-as",VIEW); return fetch(u,Object.assign({},o,{headers:h})); }}}:undefined; }
+let uid = "";
+function menu() { if (window.RS && !DEMO) window.RS.show("roster", uid, uid && sb ? sb : null); }
+window.rsReady = menu;
+function start() { $("refresh").hidden = false; $("out").hidden = DEMO; menu(); load(); if (!DEMO) sb.rpc("log_view", { p_page: "roster-check" }).then(() => {}); }
 
 if (DEMO) start();
 else {
   const s = document.createElement("script"); s.src = LIB; s.integrity = LIB_HASH; s.crossOrigin = "anonymous";
   s.onerror = () => { app.innerHTML = '<div class="card warn">Couldn\'t load the sign-in. Check your connection and reload.</div>'; };
   s.onload = () => {
-    sb = supabase.createClient(CFG.url, CFG.key); let who = null;
+    sb = supabase.createClient(CFG.url, CFG.key, viewOpts()); let who = null;
     sb.auth.onAuthStateChange((ev, ses) => {
       const id = ses ? ses.user.id : "";
-      if (id === who) return; who = id;             // a renewed session isn't a new sign-in
+      if (id === who) return; who = uid = id;       // a renewed session isn't a new sign-in
       setTimeout(() => id ? start() : signIn(), 0);
     });
   };

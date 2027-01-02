@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sales Explorer</title>
+<script async src="menu.js"></script>
 <meta name="robots" content="noindex">
 <style>
   :root{
@@ -155,7 +156,7 @@
 /* Build marker. supplier-explorer.html has carried one for a while and sales-explorer has
    not, which made "is the deployed file the one we edited?" a diff rather than a glance.
    Logged on load and hung off window so it can be read from the console. */
-const BUILD = "db-291400";
+const BUILD = "db-021640";
 console.log("sales-explorer " + BUILD);
 /* Everything comes from Supabase and needs a sign-in. The database decides which venues a login
    sees, and only the owner's login gets wages. */
@@ -164,6 +165,13 @@ const DB = { ref:"avnxhtuopruolpwzmgdl",
   key:"sb_publishable_dW2KhuWWDywkwq05c191IA_3H6AePfc" };   // meant to be public: opens nothing without a sign-in
 const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js";
 const LIB_HASH = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p";
+/* View as: the owner's choice for this tab, sent with every question to the database (see menu.js). */
+const VIEW=(function(){ try{ return sessionStorage.getItem("rs-view-as")||""; }catch(e){ return ""; } })();
+function viewOpts(){ return VIEW?{global:{fetch:function(u,o){ o=o||{}; if(String(u&&u.url||u).indexOf("/rest/v1/")<0) return fetch(u,o);
+  const h=new Headers(o.headers||{}); h.set("x-view-as",VIEW); return fetch(u,Object.assign({},o,{headers:h})); }}}:undefined; }
+/* The shared menu draws itself once it and the sign-in are both here. No copy is kept while viewing as someone else. */
+function menu(){ if(window.RS) window.RS.show("sales",UID,UID&&SB?SB:null); }
+window.rsReady=menu;
 const QS = new URLSearchParams(location.search);
 const SRC = "db";
 const FEED = {tab:"The sales list", label:"sales", book:"Supabase"};
@@ -851,6 +859,7 @@ function paintBld(){
 const SNAP_KEY="se-snap-v1-"+SRC;
 let SNAP=null;
 function readSnap(){
+  if(VIEW) return null;
   try{
     const sn=JSON.parse(localStorage.getItem(SNAP_KEY)||"null");
     if(!sn||!sn.me||sn.uid!==UID||sn.floor!==apiFloor()||!sn.sales||!sn.sales.length||!sn.sales[0].t) return null;
@@ -860,7 +869,7 @@ function readSnap(){
 }
 function wipeSnap(){ SNAP=null; try{ localStorage.removeItem(SNAP_KEY); }catch(e){ /* nothing kept */ } }
 function writeSnap(sn){
-  if(isShared()||sn.uid!==UID) return;          // a shared device keeps no copy of the figures
+  if(VIEW||isShared()||sn.uid!==UID) return;    // a shared device keeps no copy of the figures, and nor does "view as"
   try{ localStorage.setItem(SNAP_KEY,JSON.stringify(sn)); }
   catch(e){ try{ localStorage.removeItem(SNAP_KEY); }catch(e2){ /* storage unavailable: no instant open */ } }
 }
@@ -2013,7 +2022,7 @@ function tools(on){ document.getElementById("tools").style.display=on?"":"none";
 function clearScreen(){
   CACHE_EPOCH++; READY=false; DAYS={}; DAY_AT={}; PENDING={}; ROWS=[]; SHIFTS=[]; SHIFTS_OK=false; OWNER=false; WAGES_FROM="9999-12-31"; UPDATING=false; UPDATE_FAILED=false;
   UID=null; SIGNED_IN=new Promise(function(ok){ signedIn=ok; });
-  wipeSnap(); tools(false); document.getElementById("bld").textContent=""; document.getElementById("app").style.opacity="";
+  wipeSnap(); tools(false); document.getElementById("bld").textContent=""; document.getElementById("app").style.opacity=""; menu();
 }
 function signInForm(why,email){
   clearScreen();
@@ -2035,7 +2044,7 @@ async function signOut(){ const k="sb-"+DB.ref+"-auth-token"; try{ await SB.auth
 async function fetchStart(){
   try{ const sb=await SIGNED_IN, a=await sb.rpc("sales_start"); return a.error?null:a.data; }catch(e){ return null; }
 }
-function begin(id){ UID=id; tools(true); load(); }
+function begin(id){ UID=id; tools(true); menu(); load(); }
 ["pointerdown","keydown"].forEach(function(n){ document.addEventListener(n,function(){
   if(!isShared()||!UID) return; if(idleTooLong()) signOut(); else store.set("bg-seen",Date.now()); },true); });
 function checkIdle(){ if(UID&&idleTooLong()) signOut(); }
@@ -2049,7 +2058,7 @@ document.addEventListener("visibilitychange",checkIdle);
   const el=document.createElement("script"); el.src=LIB; el.integrity=LIB_HASH; el.crossOrigin="anonymous";
   el.onerror=function(){ if(!ROWS.length) document.getElementById("app").innerHTML='<div class="card">Couldn\'t load the sign-in. Check your connection and reload.</div>'; else { UPDATING=false; UPDATE_FAILED=true; paintBld(); } };
   el.onload=function(){
-    SB=supabase.createClient(DB.url,DB.key); let who=null;
+    SB=supabase.createClient(DB.url,DB.key,viewOpts()); let who=null;
     SB.auth.onAuthStateChange(function(ev,ses){
       const id=ses?ses.user.id:""; if(id===who) return; who=id;      // a renewed session isn't a new sign-in
       setTimeout(function(){
@@ -2061,7 +2070,7 @@ document.addEventListener("visibilitychange",checkIdle);
         if(!id){ signInForm(); return; }
         if(idleTooLong()){ signOut(); return; }
         if(UID&&UID!==id) clearScreen();
-        signedIn(SB); if(!UID) begin(id);
+        signedIn(SB); if(!UID) begin(id); menu();
         SB.rpc("log_view",{p_page:"sales-explorer"}).then(function(){},function(){});
       },0);
     });
