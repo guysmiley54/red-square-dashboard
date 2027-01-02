@@ -22,6 +22,7 @@
  * Kilo-priced (catch-weight) lines are checked in catch-weight.gs (normalizeCatchWeight_):
  * qty must be the delivered weight and unit_price the $/kg, never the line value. The same
  * file settles Manna lines where the Unit Qty column was read as the count.
+ * A line whose values landed one column along (unit price "EA") is put back in column-shift.gs.
  *
  * OVERHEADS: mail from energy, waste, rent and repairs suppliers is routed through
  * Overheads.gs (profiles, multi-site split, EnergyUsage). Its audit and reprocess entry
@@ -439,6 +440,8 @@ function processAttachments_(apiKey, sheets, existing, msg, notes, lane) {
     if (notOurs) { notes.push(att.getName() + ": skipped (" + notOurs + ")"); return; }
 
     fixInvoiceDate_(result, msg.getDate(), notes);
+    // Lines read one column out (column-shift.gs) go back first, so the two checks below see real values.
+    if (typeof normalizeShiftedLines_ === "function") normalizeShiftedLines_(result, notes);
     // ALM lines arrive as printed columns; turn them into bottles, cases and a checked total.
     if (typeof normalizeAlm_ === "function") normalizeAlm_(result, notes);
     // Kilo-priced lines: qty is the delivered weight, unit_price the $/kg (catch-weight.gs).
