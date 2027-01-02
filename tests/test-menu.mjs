@@ -75,7 +75,7 @@ async function open(file, { uid = null, view = '', store = {}, menu = 'early' } 
   const w = d.window, $ = id => w.document.getElementById(id), txt = el => el ? el.textContent.replace(/\s+/g, ' ').trim() : '';
   return { w, errs, sent, $, file, app: () => $('app'), text: () => txt($('app')),
     links: () => [...w.document.querySelectorAll('#rs-menu a:not(.rsm-brand)')].map(a => a.textContent + (a.className === 'on' ? '*' : '')),
-    banner: () => txt($('rs-view')), held: () => w.sessionStorage.getItem('rs-view-as') || '',
+    banner: () => txt($('rs-view')), pill: () => { const b = $('rsm-pill'); return b ? (b.className === 'on' ? 'on: ' : 'off: ') + txt(b) : ''; }, held: () => w.sessionStorage.getItem('rs-view-as') || '',
     lateMenu: () => w.eval(MENU), stores: () => ({ ...w.localStorage }) };
 }
 const clean = h => h.replace(/ data-[a-z]+="\d{13}"/g, '');
@@ -107,31 +107,34 @@ const sales = async (uid, view, store, more) => { const q = await open('sales.ht
 const panel = q => { if (!q.$('rs-panel')) q.$('rsm-me').click(); const r = { view: !!q.$('rsm-go'), more: [...q.w.document.querySelectorAll('#rs-panel .rsm-more a')].map(a => a.textContent), out: !!q.$('rsm-out') }; q.$('rsm-no').click(); assert.equal(q.$('rs-panel'), null); return r; };
 const tick = (q, sel) => { const el = q.w.document.querySelector(sel); el.checked = true; el.dispatchEvent(new q.w.Event('change', { bubbles: true })); };
 const own = await sales(O, ''); await until(() => own.links().length > 1, 'menu');
-assert.deepEqual(own.links(), ['Sales*', 'Roster', 'Central', 'HQ', 'Money']); assert.equal(own.$('rsm-me').textContent.trim(), 'Adrian ▾'); assert.equal(own.banner(), '');
+assert.deepEqual(own.links(), ['Sales*', 'Roster', 'Central', 'HQ', 'Money']); assert.equal(own.$('rsm-me').textContent.trim(), 'Adrian ▾'); assert.equal(own.banner(), ''); assert.equal(own.pill(), 'off: View as');
 assert.deepEqual(panel(own), { view: true, more: ['Staff & Wastage Explorer', 'Invoices to pay', 'KPI dashboard'], out: true });
 assert.deepEqual([...own.w.document.body.classList].sort(), ['rs-on', 'rs-sales']); assert.match(own.$('rsm-css').textContent, /body\.rs-on>header h1[^{]*\{display:none!important\}/);
 assert.equal(own.w.eval('VENUES.length'), 3); assert(own.w.eval('SHIFTS.length') > 0, 'the owner gets wages');
 const snap = own.stores()['se-snap-v1-db']; assert(snap, 'the owner keeps a copy for an instant open');
-// view as, from the panel
-own.$('rsm-me').click(); assert(own.$('rsm-go').disabled); tick(own, 'input[name="rsm-role"][value="foh"]'); assert(own.$('rsm-go').disabled, 'a role alone is not enough');
-tick(own, 'input[name="rsm-venue"][value="1"]'); tick(own, 'input[name="rsm-venue"][value="2"]'); assert(!own.$('rsm-go').disabled); own.$('rsm-go').click(); assert.equal(own.held(), 'foh:1,2'); own.w.sessionStorage.removeItem('rs-view-as');
+// the pill, first time: nobody remembered, so it opens the chooser
+own.$('rsm-pill').click(); assert.equal(own.held(), ''); assert(own.$('rsm-go').disabled); tick(own, 'input[name="rsm-role"][value="foh"]'); assert(own.$('rsm-go').disabled, 'a role alone is not enough');
+tick(own, 'input[name="rsm-venue"][value="1"]'); tick(own, 'input[name="rsm-venue"][value="2"]'); assert(!own.$('rsm-go').disabled); own.$('rsm-go').click(); assert.equal(own.held(), 'foh:1,2'); assert.equal(own.stores()['rs-view-last'], 'foh:1,2'); own.w.sessionStorage.removeItem('rs-view-as');
+// after that the pill is a plain on and off
+own.$('rsm-pill').click(); assert.equal(own.held(), 'foh:1,2', 'one click turns the last person back on'); own.w.sessionStorage.removeItem('rs-view-as'); own.w.localStorage.removeItem('rs-view-last');
 // viewing: the banner is what the database said, with the way back
-p = await sales(O, 'chef:2', own.stores()); await until(() => p.banner(), 'banner'); assert.match(p.banner(), /^Viewing as Head chef at Luma Kitchen\./); assert.deepEqual(p.links(), ['Sales*', 'Central']);
+p = await sales(O, 'chef:2', own.stores()); await until(() => p.pill(), 'pill'); assert.equal(p.pill(), 'on: As Head chef · Luma ✕'); assert.equal(p.banner(), '', 'no bar, only the pill'); assert.deepEqual(p.links(), ['Sales*', 'Central']);
 assert.deepEqual(panel(p), { view: true, more: [], out: true }, 'no old pages while viewing as staff');
-p.$('rsm-change').click(); assert(p.w.document.querySelector('input[name="rsm-role"][value="chef"]').checked && p.w.document.querySelector('input[name="rsm-venue"][value="2"]').checked); p.$('rsm-no').click();
-p.$('rsm-back').click(); assert.equal(p.held(), '', 'Back to me clears it');
+p.$('rsm-me').click(); assert(p.w.document.querySelector('input[name="rsm-role"][value="chef"]').checked && p.w.document.querySelector('input[name="rsm-venue"][value="2"]').checked, 'the chooser shows who is on'); p.$('rsm-no').click();
+p.$('rsm-pill').click(); assert.equal(p.held(), '', 'the pill turns it off');
+p = await sales(O, 'foh:1,2', own.stores()); await until(() => p.pill(), 'pill'); assert.equal(p.pill(), 'on: As FOH manager · Cambridge + Luma ✕');
 // a real staff login: no view as, no old pages, and a stray choice is ignored by the database and dropped by the menu
-p = await sales(F, 'chef:1,2,3'); await until(() => p.links().length > 1 && !p.held(), 'stale choice dropped'); assert.deepEqual(p.links(), ['Sales*', 'Roster', 'Central']); assert.equal(p.banner(), ''); assert.equal(p.$('rsm-me').textContent.trim(), 'Fay ▾');
+p = await sales(F, 'chef:1,2,3'); await until(() => p.links().length > 1 && !p.held(), 'stale choice dropped'); assert.deepEqual(p.links(), ['Sales*', 'Roster', 'Central']); assert.equal(p.banner(), ''); assert.equal(p.pill(), '', 'staff have no pill'); assert.equal(p.$('rsm-me').textContent.trim(), 'Fay ▾');
 assert.deepEqual(panel(p), { view: false, more: [], out: true }); assert.equal(p.w.eval('VENUES.join()'), 'Red Square Cambridge');
 
 // 3. Things going wrong are said out loud, never shown as a normal view
-dropView = true; p = await sales(O, 'chef:2'); await until(() => p.banner(), 'line lost'); assert.match(p.banner(), /didn't reach the database\. This is your own view/); assert.equal(p.$('rs-view').className, 'bad'); dropView = false;
+dropView = true; p = await sales(O, 'chef:2'); await until(() => p.banner(), 'line lost'); assert.match(p.banner(), /didn't reach the database\. This is your own view/); assert.equal(p.$('rs-view').className, 'bad'); assert.equal(p.pill(), ''); dropView = false;
 p.$('rsm-back').click(); assert.equal(p.held(), '');
 
 // 4. Signing out from the menu uses the page's own sign-out: screen cleared, nothing kept, bar gone, page back to how it was
 p = await sales(O, ''); await until(() => p.$('rsm-me'), 'menu'); p.w.sessionStorage.setItem('rs-view-as', 'chef:1'); p.$('rsm-me').click(); p.$('rsm-out').click(); await until(() => p.$('signin'), 'signed out');
 assert.equal(p.$('rs-menu'), null); assert.equal(p.$('rs-view'), null); assert.equal(p.$('rs-panel'), null); assert.equal(p.w.document.body.className.trim(), ''); assert.equal(p.held(), '', 'signing out drops the choice');
-assert(!Object.keys(p.stores()).some(k => k.startsWith('rs-me:') || k === KEY || k.startsWith('se-snap')), 'nothing kept'); assert.equal(p.w.eval('ROWS.length'), 0);
+assert(!Object.keys(p.stores()).some(k => k.startsWith('rs-me:') || k === KEY || k.startsWith('se-snap') || k === 'rs-view-last'), 'nothing kept'); assert.equal(p.w.eval('ROWS.length'), 0);
 await form(p, F, 'ok'); await until(drawn(p), 'the next person'); await until(() => p.links().length > 1, 'their menu'); assert.equal(p.$('rsm-me').textContent.trim(), 'Fay ▾'); assert.equal(p.w.eval('VENUES.join()'), 'Red Square Cambridge');
 const rout = await open('roster-check.html', { uid: F }); await until(() => rout.$('rsm-me'), 'roster menu'); rout.$('rsm-me').click(); rout.$('rsm-out').click(); await until(() => rout.$('f'), 'roster signed out'); assert.equal(rout.$('rs-menu'), null);
 
@@ -148,7 +151,7 @@ for (const [who, view, venues] of [[G, 'foh:3', 'Red Square Glenorchy'], [K, 'ch
   calls = []; const his = await sales(O, view, own.stores()), mine = await sales(who, '');
   assert.equal(clean(his.app().innerHTML), clean(mine.app().innerHTML), 'sales for ' + view); assert.equal(his.$('filters').innerHTML, mine.$('filters').innerHTML);
   assert.equal(his.w.eval('VENUES.join()'), venues); assert.equal(his.w.eval('SHIFTS.length'), 0, 'no wages'); assert(his.w.eval('ROWS.length>0&&ROWS.every(r=>VENUES.indexOf(r.venue)>=0)'));
-  assert(!his.w.eval('OWNER')); assert.match(his.banner(), /^Viewing as/); assert.deepEqual(his.links(), mine.links()); assert.deepEqual(his.links(), view === 'foh:3' ? ['Sales*', 'HQ'] : ['Sales*', 'Roster', 'Central']);
+  assert(!his.w.eval('OWNER')); assert.match(his.pill(), /^on: As /); assert.equal(his.banner(), ''); assert.deepEqual(his.links(), mine.links()); assert.deepEqual(his.links(), view === 'foh:3' ? ['Sales*', 'HQ'] : ['Sales*', 'Roster', 'Central']);
   assert(calls.filter(c => c[2] === '1').every(c => c[1] === view), 'every question carried the line'); assert(!calls.some(c => c[0] === 'sales_wages'), 'wages are not even asked for');
   assert.equal(his.stores()['se-snap-v1-db'], snap, 'the owner\'s kept copy is neither used nor replaced');
   // the venue's week on their screen is the same figure the owner sees for that venue
@@ -161,19 +164,19 @@ assert.deepEqual(own.errs, []);
 const roster = async (uid, view) => { const q = await open('roster-check.html', { uid, view }); await until(() => !/Loading/.test(q.text()) && q.text().length > 20, 'roster ' + uid.slice(-1) + view); await idle(); assert.deepEqual(q.errs, []); return q; };
 const ro = await roster(O, ''); assert.deepEqual(ro.links(), ['Sales', 'Roster*', 'Central', 'HQ', 'Money']); assert.match(ro.text(), /Kay/); assert.match(ro.text(), /Tee/);
 for (const [who, view, yes, no] of [[K, 'chef:1,2', /Cambridge kitchen/i, /front of house/i], [F, 'foh:1', /front of house/i, /Cambridge kitchen/i]]) {
-  const his = await roster(O, view), mine = await roster(who, ''); assert.equal(his.app().innerHTML, mine.app().innerHTML, 'roster for ' + view); assert.match(his.text(), yes); assert(!no.test(his.text()), 'not the other team'); assert.match(his.banner(), /^Viewing as/); assert.deepEqual(his.links(), ['Sales', 'Roster*', 'Central']); }
+  const his = await roster(O, view), mine = await roster(who, ''); assert.equal(his.app().innerHTML, mine.app().innerHTML, 'roster for ' + view); assert.match(his.text(), yes); assert(!no.test(his.text()), 'not the other team'); assert.match(his.pill(), /^on: As /); assert.deepEqual(his.links(), ['Sales', 'Roster*', 'Central']); }
 const rg = await roster(O, 'foh:3'), rg2 = await roster(G, ''); assert.match(rg.text(), /isn't set up with a team/); assert.equal(rg.app().innerHTML, rg2.app().innerHTML);
 
 // 9. Money: the owner's login only, and that includes the owner viewing as someone
 const money = async (uid, view) => { const q = await open('suppliers.html', { uid, view }); await until(() => /owner's login only/.test(q.text()), 'money ' + uid.slice(-1) + view); return q; };
-const mo = await money(O, 'foh:1'), mo2 = await money(F, ''); assert.equal(mo.app().innerHTML, mo2.app().innerHTML); assert.deepEqual(mo.links(), ['Sales', 'Roster', 'Central']); assert.match(mo.banner(), /^Viewing as/); assert(!/\$\d/.test(mo.text()));
+const mo = await money(O, 'foh:1'), mo2 = await money(F, ''); assert.equal(mo.app().innerHTML, mo2.app().innerHTML); assert.deepEqual(mo.links(), ['Sales', 'Roster', 'Central']); assert.equal(mo.pill(), 'on: As FOH manager · Cambridge ✕'); assert(!/\$\d/.test(mo.text()));
 const mown = await open('suppliers.html', { uid: O }); await until(() => mown.links().length > 1, 'money menu'); assert.deepEqual(mown.links(), ['Sales', 'Roster', 'Central', 'HQ', 'Money*']);
 
 // 10. Cambridge Central and Glenorchy HQ: old pages with no sign-in, wearing the same bar from the answer kept on the device
 const old = async (file, { uid = null, view = '', store = {} } = {}) => { const html = rd(file).replace(/<script>[\s\S]*?<\/script>/g, ''); assert(/<script async src="menu\.js" data-page="(hq|central)"><\/script>/.test(html), file + ' loads the menu');
   const d = new JSDOM(html, { url: 'https://x.test/' + file, runScripts: 'outside-only', virtualConsole: new VirtualConsole(), beforeParse(w) { for (const k in store) w.localStorage.setItem(k, store[k]); if (uid) w.localStorage.setItem(KEY, JSON.stringify({ user: { id: uid }, refresh_token: 'r' })); if (view) w.sessionStorage.setItem('rs-view-as', view); } });
   const w = d.window, $ = id => w.document.getElementById(id); await wait(30); w.eval(MENU); await wait(30);
-  return { w, $, links: () => [...w.document.querySelectorAll('#rs-menu a:not(.rsm-brand)')].map(a => a.textContent + (a.className === 'on' ? '*' : '')), banner: () => $('rs-view') ? $('rs-view').textContent.replace(/\s+/g, ' ').trim() : '', held: () => w.sessionStorage.getItem('rs-view-as') || '', stores: () => ({ ...w.localStorage }) }; };
+  return { w, $, links: () => [...w.document.querySelectorAll('#rs-menu a:not(.rsm-brand)')].map(a => a.textContent + (a.className === 'on' ? '*' : '')), banner: () => $('rs-view') ? $('rs-view').textContent.replace(/\s+/g, ' ').trim() : '', pill: () => { const b = $('rsm-pill'); return b ? (b.className === 'on' ? 'on: ' : 'off: ') + b.textContent.replace(/\s+/g, ' ').trim() : ''; }, held: () => w.sessionStorage.getItem('rs-view-as') || '', stores: () => ({ ...w.localStorage }) }; };
 const meO = JSON.stringify((await ask(O, null, 'me')).data), meG = JSON.stringify((await ask(O, 'foh:3', 'me')).data);
 for (const [file, page, mark] of [['glenorchy-hq.html', 'hq', 'HQ*'], ['order-builder.html', 'central', 'Central*']]) {
   let q = await old(file); assert.equal(q.$('rs-menu'), null, 'nobody signed in on this device: the page is as it always was'); assert.equal(q.w.document.body.className.trim(), '');
@@ -184,7 +187,9 @@ for (const [file, page, mark] of [['glenorchy-hq.html', 'hq', 'HQ*'], ['order-bu
   q.$('rsm-out').click(); assert.equal(q.$('rs-menu'), null); assert(!Object.keys(q.stores()).some(k => k === KEY || k.startsWith('rs-me:')), 'signed out of the device');
   q = await old(file, { uid: O, store: { ['rs-me:' + O + ':']: meO, 'bg-shared': '1', 'bg-seen': String(Date.now() - 16 * 60000) } }); assert.equal(q.$('rs-menu'), null, 'a shared device left idle shows no bar');
 }
-let hq = await old('glenorchy-hq.html', { uid: O, view: 'foh:3', store: { ['rs-me:' + O + ':foh:3']: meG } }); assert.deepEqual(hq.links(), ['Sales', 'HQ*']); assert.match(hq.banner(), /^Viewing as FOH manager at Red Square Glenorchy\. This old page isn't behind the sign-in yet/);
-assert.equal(hq.$('rsm-change'), null); hq.$('rsm-back').click(); assert.equal(hq.held(), '');
+let hq = await old('glenorchy-hq.html', { uid: O, view: 'foh:3', store: { ['rs-me:' + O + ':foh:3']: meG } }); assert.deepEqual(hq.links(), ['Sales', 'HQ*']); assert.equal(hq.pill(), 'on: As FOH manager · Glenorchy ✕'); assert.match(hq.$('rsm-pill').title, /isn't behind the sign-in yet/); assert.equal(hq.banner(), '');
+hq.$('rsm-pill').click(); assert.equal(hq.held(), '');
+// a choice held in the tab with no kept answer for it: the pill still shows, so it can be turned off
+hq = await old('glenorchy-hq.html', { uid: O, view: 'chef:3' }); assert.equal(hq.pill(), 'on: As Head chef ✕'); hq.$('rsm-pill').click(); assert.equal(hq.held(), '');
 
 console.log('menu and view as: all checks pass' + (real ? ' on ' + real.length + ' real sales lines' : '')); process.exit(0);

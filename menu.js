@@ -15,12 +15,16 @@
    buttons are hidden (Sales is the dashboard's, ordering is parked). They are not guarded by the database, and
    the view-as bar says so.
 
+   View as is one pill at the top right, for the owner only. Off, it reads "View as": a click turns on the last
+   person viewed (the first time, it opens the chooser behind the name). On, it is yellow and says who: a click
+   goes back to the owner. There is no bar under the menu unless something went wrong.
+
    View as. The owner picks a role and venues. The choice is kept for this tab only (sessionStorage "rs-view-as",
    for example "chef:1,2") and the page reloads. Each page sends it with every question it asks the database,
    and the database then answers as it would answer that person. Anyone else's login sending it changes nothing. */
 (function () {
   "use strict";
-  var KEY = "rs-view-as", BUILD = "menu-021708";
+  var KEY = "rs-view-as", LAST = "rs-view-last", BUILD = "menu-021736";
   var SECTIONS = { sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"],
     central: ["Central", "order-builder.html"], hq: ["HQ", "glenorchy-hq.html"],     // the old pages, until Buying replaces them
     money: ["Money", "suppliers.html"] };
@@ -34,7 +38,9 @@
   function cacheKey(uid) { return "rs-me:" + uid + ":" + view(); }
   function read(uid) { try { return JSON.parse(localStorage.getItem(cacheKey(uid)) || "null"); } catch (e) { return null; } }
   function keep(uid, me) { try { localStorage.setItem(cacheKey(uid), JSON.stringify(me)); } catch (e) { /* storage off: the menu just arrives a moment later */ } }
-  function forget() { try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf("rs-me:") === 0) localStorage.removeItem(k); } } catch (e) { /* nothing kept */ } }
+  function forget() { try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && (k.indexOf("rs-me:") === 0 || k === LAST)) localStorage.removeItem(k); } } catch (e) { /* nothing kept */ } }
+  function lastView() { try { var v = localStorage.getItem(LAST) || ""; return /^(chef|foh):\d+(,\d+)*$/.test(v) ? v : ""; } catch (e) { return ""; } }
+  function short(n) { return String(n).replace(/^Red Square /, "").replace(/ Kitchen$/, ""); }
   function names(me, ids) { var all = me.everywhere || me.venues || []; return ids.map(function (id) { for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i].name; return "venue " + id; }); }
   function list(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]; }
 
@@ -59,12 +65,13 @@
       "#rs-menu{scrollbar-width:none}#rs-menu::-webkit-scrollbar{display:none}" +
       "#rs-menu .rsm-right{margin-left:auto;display:flex;align-items:center;padding:6px 0 6px 12px;position:sticky;right:0;background:linear-gradient(90deg,rgba(11,11,11,0),#0b0b0b 12px)}" +
       "#rs-menu button,#rs-view button,#rs-panel button{font-size:12px;font-weight:600;line-height:1;font-family:inherit;border:none;border-radius:8px;padding:7px 11px;cursor:pointer;background:#2a2927;color:#fff}" +
+      "#rs-menu button#rsm-pill{border-radius:99px;background:none;border:1px solid #555;margin-right:8px;white-space:nowrap}#rs-menu button#rsm-pill.on{background:#ffd34d;border-color:#ffd34d;color:#141414}" +
       "#rs-view{background:#ffd34d;color:#141414;padding:9px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font:500 13px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}" +
       "#rs-view.bad{background:#c8102e;color:#fff}#rs-view button{background:#141414}#rs-view.bad button{background:#fff;color:#141414}#rs-view span{flex:1 1 240px}" +
       "#rs-panel{background:#fff;color:#141414;border-bottom:1px solid #e4e2dc;padding:14px 20px;font:500 13px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}" +
       "#rs-panel b{display:block;margin:0 0 8px;font-size:14px}#rs-panel .rsm-sec{margin-bottom:16px}#rs-panel .rsm-more a{display:inline-block;margin:0 8px 8px 0;border:1.5px solid #e4e2dc;border-radius:99px;padding:6px 12px;font-weight:600;color:#141414;text-decoration:none}#rs-panel label{display:inline-flex;align-items:center;gap:6px;margin:0 14px 8px 0;cursor:pointer;font-weight:600}" +
       "#rs-panel .rsm-row{margin-bottom:4px}#rs-panel .rsm-dim{color:#6b6862;margin:6px 0 0;max-width:640px}#rs-panel button{background:#141414;margin-right:8px}#rs-panel button.rsm-quiet{background:#eceae5;color:#141414}#rs-panel button:disabled{opacity:.4;cursor:default}" +
-      "@media(max-width:560px){#rs-menu a.rsm-brand span{display:none}#rs-menu a.rsm-brand{margin-right:0}#rs-menu a{padding-left:8px;padding-right:8px}#rs-view,#rs-panel{padding-left:14px;padding-right:14px}}" +
+      "@media(max-width:560px){#rs-menu a.rsm-brand span,#rs-menu .rsm-where{display:none}#rs-menu a.rsm-brand{margin-right:0}#rs-menu a{padding-left:8px;padding-right:8px}#rs-view,#rs-panel{padding-left:14px;padding-right:14px}}" +
       "@media print{#rs-menu,#rs-view,#rs-panel{display:none!important}}";
     document.head.appendChild(s);
   }
@@ -84,21 +91,33 @@
     var nav = box("rs-menu"), want = me ? me.sections || [] : SECTIONS[cur.page] ? [cur.page] : [];
     nav.innerHTML = '<a class="rsm-brand" href="./"><i></i><span>Red Square Dashboard</span></a>' +
       want.filter(function (k) { return SECTIONS[k]; }).map(function (k) { return '<a href="' + SECTIONS[k][1] + '"' + (k === cur.page ? ' class="on"' : "") + ">" + SECTIONS[k][0] + "</a>"; }).join("") +
-      '<div class="rsm-right"><button type="button" id="rsm-me">' + esc(me && me.name || "Account") + " &#9662;</button></div>";
+      '<div class="rsm-right">' + pill(me) + '<button type="button" id="rsm-me">' + esc(me && me.name || "Account") + " &#9662;</button></div>";
     if (nav.parentNode !== document.body || document.body.firstChild !== nav) document.body.insertBefore(nav, document.body.firstChild);
     document.getElementById("rsm-me").onclick = function () { panelOpen = !panelOpen; panel(me); };
+    var pl = document.getElementById("rsm-pill");
+    if (pl) pl.onclick = function () {
+      if (pl.className === "on") { go(""); return; }
+      var v = lastView(); if (v) go(v); else { panelOpen = true; panel(me); }
+    };
 
-    var bar = box("rs-view"), local = view(), html = "", bad = false;
-    if (me && me.viewing) {
-      if (me.viewing.role && me.viewing.venues.length) html = "<span>Viewing as <b>" + esc(ROLES[me.viewing.role] || me.viewing.role) + "</b> at " + esc(list(names(me, me.viewing.venues))) + (cur.sb ? ". This is what that login gets from the database." : ". This old page isn't behind the sign-in yet, so it shows everyone the same.") + "</span>";
-      else { bad = true; html = "<span>That view couldn't be read, so nothing is showing.</span>"; }
-      html += (cur.sb ? '<button type="button" id="rsm-change">Change</button>' : "") + '<button type="button" id="rsm-back">Back to me</button>';
-    } else if (me && local && me.switch) { bad = true; html = "<span>View as didn't reach the database. This is your own view, not theirs.</span>" + '<button type="button" id="rsm-back">Clear it</button>'; }
-    else if (me && local) setView("");                       // not the owner's login: the choice means nothing here
-    if (html) { bar.className = bad ? "bad" : ""; bar.innerHTML = html; nav.insertAdjacentElement("afterend", bar); } else if (bar.parentNode) bar.remove();
+    /* A bar under the menu only when view as went wrong, so a fault never passes for a normal view. */
+    var bar = box("rs-view"), local = view(), html = "";
+    if (me && me.viewing && !(me.viewing.role && me.viewing.venues.length)) html = "<span>That view couldn't be read, so nothing is showing.</span>" + '<button type="button" id="rsm-back">Back to me</button>';
+    else if (me && local && me.switch && !me.viewing) html = "<span>View as didn't reach the database. This is your own view, not theirs.</span>" + '<button type="button" id="rsm-back">Clear it</button>';
+    else if (me && local && !me.switch) setView("");         // not the owner's login: the choice means nothing here
+    if (html) { bar.className = "bad"; bar.innerHTML = html; nav.insertAdjacentElement("afterend", bar); } else if (bar.parentNode) bar.remove();
     var back = document.getElementById("rsm-back"); if (back) back.onclick = function () { go(""); };
-    var ch = document.getElementById("rsm-change"); if (ch) ch.onclick = function () { panelOpen = !panelOpen; panel(me); };
     panel(me);
+  }
+
+  /* The view-as pill. me is the database's answer; with no answer yet, a choice held in this tab still shows, so it can always be turned off. */
+  function pill(me) {
+    var local = view(), on = me ? me.viewing : null, tip = cur.sb ? "Showing what this login gets from the database." : "This old page isn't behind the sign-in yet, so it shows everyone the same.";
+    if (on && on.role && on.venues.length) return '<button type="button" id="rsm-pill" class="on" title="' + tip + ' Click to go back to your own view.">As ' + esc(ROLES[on.role] || on.role) +
+      '<span class="rsm-where"> &middot; ' + esc(names(me, on.venues).map(short).join(" + ")) + "</span> &#10005;</button>";
+    if (!me && local) return '<button type="button" id="rsm-pill" class="on" title="Click to go back to your own view.">As ' + esc(ROLES[local.split(":")[0]] || "someone else") + " &#10005;</button>";
+    if (me && me.switch && !me.viewing && !local) return '<button type="button" id="rsm-pill" title="See the dashboard as a head chef or FOH manager. Only your login can.">View as</button>';
+    return "";
   }
 
   /* The one panel behind the name: view as (owner), the old pages (owner), sign out (everyone). */
@@ -145,7 +164,7 @@
   }
 
   /* Switch and start the page again, so nothing loaded as one person is left on screen for the other. */
-  function go(v) { setView(v); panelOpen = false; try { location.reload(); } catch (e) { /* the next load picks it up */ } }
+  function go(v) { setView(v); if (v) { try { localStorage.setItem(LAST, v); } catch (e) { /* storage off */ } } panelOpen = false; try { location.reload(); } catch (e) { /* the next load picks it up */ } }
 
   function ask() {
     var mine = ++turn, c = cur;
