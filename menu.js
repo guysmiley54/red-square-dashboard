@@ -24,7 +24,7 @@
    and the database then answers as it would answer that person. Anyone else's login sending it changes nothing. */
 (function () {
   "use strict";
-  var KEY = "rs-view-as", LAST = "rs-view-last", BUILD = "menu-021736";
+  var KEY = "rs-view-as", LAST = "rs-view-last", BUILD = "menu-021742";
   var SECTIONS = { sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"],
     central: ["Central", "order-builder.html"], hq: ["HQ", "glenorchy-hq.html"],     // the old pages, until Buying replaces them
     money: ["Money", "suppliers.html"] };
@@ -37,7 +37,7 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function cacheKey(uid) { return "rs-me:" + uid + ":" + view(); }
   function read(uid) { try { return JSON.parse(localStorage.getItem(cacheKey(uid)) || "null"); } catch (e) { return null; } }
-  function keep(uid, me) { try { localStorage.setItem(cacheKey(uid), JSON.stringify(me)); } catch (e) { /* storage off: the menu just arrives a moment later */ } }
+  function keep(uid, me) { try { me.at = Date.now(); localStorage.setItem(cacheKey(uid), JSON.stringify(me)); } catch (e) { /* storage off: the menu just arrives a moment later */ } }
   function forget() { try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && (k.indexOf("rs-me:") === 0 || k === LAST)) localStorage.removeItem(k); } } catch (e) { /* nothing kept */ } }
   function lastView() { try { var v = localStorage.getItem(LAST) || ""; return /^(chef|foh):\d+(,\d+)*$/.test(v) ? v : ""; } catch (e) { return ""; } }
   function short(n) { return String(n).replace(/^Red Square /, "").replace(/ Kitchen$/, ""); }

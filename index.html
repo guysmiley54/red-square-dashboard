@@ -32,7 +32,7 @@
 <script>
 /* The front door of the Red Square Dashboard. Sign in here and it opens where your login lands: the buying page for staff, Sales for the owner
    (me() in supabase/view-as.sql says which). Already signed in on this device: it goes straight there. */
-const BUILD = "home-021741";
+const BUILD = "home-021742";
 console.log("dashboard home " + BUILD);
 const DB = { ref:"avnxhtuopruolpwzmgdl",
   url:"https://avnxhtuopruolpwzmgdl.supabase.co",
@@ -47,7 +47,7 @@ function viewOpts(){ return VIEW?{global:{fetch:function(u,o){ o=o||{}; if(Strin
 function menu(){ if(window.RS) window.RS.show("home",UID,UID&&SB?SB:null); }
 window.rsReady=menu;
 
-const SHARED_IDLE_MIN=15;
+const SHARED_IDLE_MIN=15, FRESH_MS=12*3600*1000;   // a kept answer older than this is asked for again before anyone is sent on
 let UID=null, SB=null, ME=null, turn=0;
 const app=document.getElementById("app");
 const store={ get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },
@@ -74,7 +74,8 @@ async function load(){
   try{ a=await SB.rpc("me"); }catch(e){ a=null; }
   if(mine!==turn||!UID) return;
   if(!a||a.error||!a.data){ app.innerHTML='<div class="card"><b>Can\'t reach the dashboard right now.</b><div class="muted" style="margin-top:6px">Check your connection, then <button class="quiet" onclick="load()">try again</button> or <button class="quiet" onclick="signOut()">sign out</button></div></div>'; return; }
-  ME=a.data; const k=first(ME); if(k) openSection(k); else { menu(); nothing(ME); }
+  ME=a.data; ME.at=Date.now(); store.set("rs-me:"+UID+":"+VIEW,JSON.stringify(ME));   // the menu on the next page draws from this, even on the old pages that can't ask
+  const k=first(ME); if(k) openSection(k); else { menu(); nothing(ME); }
 }
 
 /* ---- Signing in: the same login and the same rules as every other page ---- */
@@ -105,7 +106,7 @@ document.addEventListener("visibilitychange",checkIdle);
 (function(){
   /* Already signed in here and we know where this login lands: go now, before the sign-in code has even arrived. */
   try{ const t=JSON.parse(store.get("sb-"+DB.ref+"-auth-token")||"null");
-    if(t&&t.user&&t.refresh_token&&!idleTooLong()){ const k=first(JSON.parse(store.get("rs-me:"+t.user.id+":"+VIEW)||"null")); if(k){ openSection(k); return; } } }catch(e){ /* sign in below */ }
+    if(t&&t.user&&t.refresh_token&&!idleTooLong()){ const c=JSON.parse(store.get("rs-me:"+t.user.id+":"+VIEW)||"null"), k=c&&c.at&&Date.now()-c.at<FRESH_MS?first(c):""; if(k){ openSection(k); return; } } }catch(e){ /* sign in below */ }
   const el=document.createElement("script"); el.src=LIB; el.integrity=LIB_HASH; el.crossOrigin="anonymous";
   el.onerror=function(){ app.innerHTML='<div class="card">Couldn\'t load the sign-in. Check your connection and reload.</div>'; };
   el.onload=function(){

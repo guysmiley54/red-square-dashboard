@@ -86,13 +86,15 @@ const door = async (o, what) => { const q = await open('index.html', o); await u
 let p = await door({ uid: O }, q => () => /Opening Sales/.test(q.text())); assert.equal(p.$('rs-menu'), null); assert.equal(p.sent.rest, undefined, 'no view-as line unless one is chosen');
 // staff land on their buying page, every time; so does the owner when viewing as them
 p = await door({ uid: G }, q => () => /Opening Glenorchy HQ/.test(q.text())); p = await door({ uid: F }, q => () => /Opening Cambridge Central/.test(q.text())); p = await door({ uid: K }, q => () => /Opening Cambridge Central/.test(q.text()));
-p = await door({ uid: G, store: { ['rs-me:' + G + ':']: JSON.stringify({ owner: false, sections: ['sales', 'hq'] }) } }, q => () => /Opening Glenorchy HQ/.test(q.text()));
-p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ owner: true, sections: ['sales', 'roster', 'central', 'hq', 'money'] }) } }, q => () => /Opening Sales/.test(q.text()));
+p = await door({ uid: G, store: { ['rs-me:' + G + ':']: JSON.stringify({ at: Date.now(), owner: false, sections: ['sales', 'hq'] }) } }, q => () => /Opening Glenorchy HQ/.test(q.text()));
+p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ at: Date.now(), owner: true, sections: ['sales', 'roster', 'central', 'hq', 'money'] }) } }, q => () => /Opening Sales/.test(q.text()));
 p = await door({ uid: O, view: 'foh:3' }, q => () => /Opening Glenorchy HQ/.test(q.text())); assert.deepEqual([p.sent.rest, p.sent.auth], ['foh:3', null], 'the line goes to the database and not to the sign-in service');
 // already signed in and the landing place is known: no question asked, no sign-in code waited for
-calls = []; p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ sections: ['roster', 'money'] }) } }, q => () => /Opening Roster/.test(q.text())); assert.equal(calls.length, 0);
+calls = []; p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ at: Date.now(), sections: ['roster', 'money'] }) } }, q => () => /Opening Roster/.test(q.text())); assert.equal(calls.length, 0);
+// but a kept answer that is old, or has no date, is asked for again first
+for (const at of [undefined, Date.now() - 13 * 3600 * 1000 - (NOW ? Date.now() - new Date(NOW) : 0)]) { calls = []; p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ at, sections: ['roster', 'money'] }) } }, q => () => /Opening Sales/.test(q.text())); assert.deepEqual(calls.map(c => c[0]), ['me']); }
 // a shared device left idle goes back to the sign-in instead
-p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ sections: ['sales'] }), 'bg-shared': '1', 'bg-seen': String(Date.now() - 16 * 60000 - (NOW ? 0 : 0)) } }, q => () => q.$('signin') || /Opening/.test(q.text()));
+p = await door({ uid: O, store: { ['rs-me:' + O + ':']: JSON.stringify({ at: Date.now(), sections: ['sales'] }), 'bg-shared': '1', 'bg-seen': String(Date.now() - 16 * 60000 - (NOW ? 0 : 0)) } }, q => () => q.$('signin') || /Opening/.test(q.text()));
 if (!NOW) assert(p.$('signin'), 'idle shared device signs out');
 // signed in but never set up, and a view that opens nothing
 p = await door({ uid: N }, q => () => /isn't set up/.test(q.text())); assert.deepEqual(p.links(), []); assert(/Sign out/.test(p.text()));
@@ -195,5 +197,10 @@ let hq = await old('glenorchy-hq.html', { uid: O, view: 'foh:3', store: { ['rs-m
 hq.$('rsm-pill').click(); assert.equal(hq.held(), '');
 // a choice held in the tab with no kept answer for it: the pill still shows, so it can be turned off
 hq = await old('glenorchy-hq.html', { uid: O, view: 'chef:3' }); assert.equal(hq.pill(), 'on: As Head chef ✕'); hq.$('rsm-pill').click(); assert.equal(hq.held(), '');
+
+// 11. A staff member signing in at the front door lands on their buying page with the whole menu, though that page can't ask the database
+p = await open('index.html'); await form(p, G, 'ok'); await until(() => /Opening Glenorchy HQ/.test(p.text()), 'staff lands'); const gKept = p.stores(); assert(gKept['rs-me:' + G + ':'], 'the front door keeps the answer for the menu');
+hq = await old('glenorchy-hq.html', { store: gKept }); assert.deepEqual(hq.links(), ['Sales', 'HQ*']); assert.equal(hq.$('rsm-me').textContent.trim(), 'Gus ▾'); assert.equal(hq.pill(), '');
+p = await open('index.html'); await form(p, F, 'ok'); await until(() => /Opening Cambridge Central/.test(p.text()), 'staff lands'); hq = await old('order-builder.html', { store: p.stores() }); assert.deepEqual(hq.links(), ['Sales', 'Roster', 'Central*']);
 
 console.log('menu and view as: all checks pass' + (real ? ' on ' + real.length + ' real sales lines' : '')); process.exit(0);
