@@ -19,19 +19,6 @@
   button,.btn{background:var(--ink);color:#fff;border:none;border-radius:8px;padding:8px 13px;font:600 13px/1 inherit;font-family:inherit;cursor:pointer}
   button.quiet{background:#eceae5;color:var(--ink)}
   .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
-  .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
-  a.tile{display:block;text-decoration:none;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px 18px 16px;border-top:4px solid var(--red)}
-  a.tile:hover{border-color:var(--ink);border-top-color:var(--red)}
-  a.tile b{display:block;font-size:18px;margin-bottom:4px}
-  a.tile span{color:var(--dim);font-size:14px}
-  h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:30px 0 10px}
-  .muted{color:var(--dim);font-size:14px}
-  table.as{border-collapse:collapse;width:100%;max-width:560px}
-  table.as td{padding:7px 10px 7px 0;border-top:1px solid var(--line);vertical-align:middle}
-  table.as tr:first-child td{border-top:none}
-  table.as button{margin-right:6px}
-  ul.old{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px}
-  ul.old a{display:inline-block;background:#fff;border:1.5px solid var(--line);border-radius:99px;padding:7px 13px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:none}
   .signin{max-width:380px;margin:8vh auto 0;display:flex;flex-direction:column;gap:12px}
   .signin label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600}
   .signin label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:8px;font-weight:500}
@@ -43,9 +30,9 @@
 <div class="wrap"><div id="app"><div class="muted">Loading&hellip;</div></div><div class="bld" id="bld"></div></div>
 
 <script>
-/* The front door of the Red Square Dashboard. One sign-in opens every section, and the database says which
-   sections a login gets (me() in supabase/view-as.sql). This page only draws that answer. */
-const BUILD = "home-021651";
+/* The front door of the Red Square Dashboard. Sign in here and it opens the first section your login gets
+   (me() in supabase/view-as.sql says which). Already signed in on this device: it goes straight there. */
+const BUILD = "home-021658";
 console.log("dashboard home " + BUILD);
 const DB = { ref:"avnxhtuopruolpwzmgdl",
   url:"https://avnxhtuopruolpwzmgdl.supabase.co",
@@ -71,36 +58,20 @@ function isShared(){ return store.get("bg-shared")==="1"; }
 function idleTooLong(){ return isShared()&&Date.now()-(+store.get("bg-seen")||0)>SHARED_IDLE_MIN*60000; }
 function list(a){ return a.length<2?a.join(""):a.slice(0,-1).join(", ")+" and "+a[a.length-1]; }
 
-const TILES={
-  sales:["Sales","sales.html",function(me){ return me.owner?"What sold and what it cost in wages, across all three venues.":"What sold at "+list(me.venues.map(function(v){ return v.name; }))+", by day, week and month."; }],
-  roster:["Roster","roster-check.html",function(me){ return me.owner?"Next week's rosters against expected sales and the wage target.":"Your team's roster against the sales we expect."; }],
-  central:["Cambridge Central","order-builder.html",function(){ return "Buying for the Cambridge kitchen and Luma: the week's spend and what to watch. Still the old page, so it opens without this menu."; }],
-  hq:["Glenorchy HQ","glenorchy-hq.html",function(){ return "Buying for the Glenorchy kitchen: the week's spend and what to watch. Still the old page, so it opens without this menu."; }],
-  money:["Money","suppliers.html",function(){ return "Suppliers, invoices and the P&L. Your login only."; }] };
-const OLD=[["Staff & Wastage Explorer","staff-explorer.html"],["Invoices to pay","payables.html"],["KPI dashboard","kpi.html"]];
-const ROLES={chef:"Head chef",foh:"FOH manager"};
-
-function draw(){
-  const me=ME; let h='<div class="top"><div class="dot"></div><h1>'+(me.name?"Hi "+esc(me.name):"Red Square Dashboard")+'</h1><button class="quiet" onclick="signOut()">Sign out</button></div>';
-  const tiles=(me.sections||[]).filter(function(k){ return TILES[k]; });
-  if(tiles.length) h+='<div class="tiles">'+tiles.map(function(k){ const t=TILES[k]; return '<a class="tile" href="'+t[1]+'"><b>'+t[0]+'</b><span>'+esc(t[2](me))+'</span></a>'; }).join("")+'</div>';
-  else h+='<div class="card"><b>'+(me.viewing?"This view opens nothing.":"Your login isn't set up with a venue yet.")+'</b><div class="muted" style="margin-top:6px">'+(me.viewing?"Use Back to me above, then pick a role and a venue.":"Ask Adrian to add one, then reload this page.")+'</div></div>';
-  if(me.switch&&!me.viewing&&me.everywhere){
-    h+='<h2>See it as your team will</h2><div class="card"><table class="as">'+me.everywhere.map(function(v){
-      return '<tr><td>'+esc(v.name)+'</td><td>'+Object.keys(ROLES).map(function(r){ return '<button class="quiet" onclick="viewAs(\''+r+':'+v.id+'\')">'+ROLES[r]+'</button>'; }).join("")+'</td></tr>'; }).join("")+'</table>'+
-      '<div class="muted" style="margin-top:10px">Only your login can do this. The database then treats this tab as that person until you press Back to me. For someone across two venues, use View as in the menu.</div></div>';
-    h+='<h2>Not moved in yet</h2><ul class="old">'+OLD.map(function(o){ return '<li><a href="'+o[1]+'">'+esc(o[0])+'</a></li>'; }).join("")+'</ul>';
-  }
-  app.innerHTML=h; document.getElementById("bld").textContent=BUILD+(window.RS?" · "+window.RS.BUILD:"");
+const HREF={sales:"sales.html",roster:"roster-check.html",central:"order-builder.html",hq:"glenorchy-hq.html",money:"suppliers.html"};
+const NAME={sales:"Sales",roster:"Roster",central:"Cambridge Central",hq:"Glenorchy HQ",money:"Money"};
+function first(me){ const k=(me&&me.sections||[]).filter(function(x){ return HREF[x]; })[0]; return k||""; }
+function openSection(k){ app.innerHTML='<div class="muted">Opening '+NAME[k]+'&hellip;</div>'; location.replace(HREF[k]); }
+function nothing(me){
+  app.innerHTML='<div class="card"><b>'+(me.viewing?"This view opens nothing.":"Your login isn't set up with a venue yet.")+'</b><div class="muted" style="margin-top:6px">'+(me.viewing?"Use Back to me above, then pick a role and a venue.":"Ask Adrian to add one, then reload this page.")+'</div><div style="margin-top:12px"><button class="quiet" onclick="signOut()">Sign out</button></div></div>';
+  document.getElementById("bld").textContent=BUILD+(window.RS?" · "+window.RS.BUILD:"");
 }
-function viewAs(v){ if(window.RS) window.RS.viewAs(v); else { try{ sessionStorage.setItem("rs-view-as",v); }catch(e){ /* storage off */ } location.reload(); } }
-
 async function load(){
   const mine=++turn; let a=null;
   try{ a=await SB.rpc("me"); }catch(e){ a=null; }
   if(mine!==turn||!UID) return;
   if(!a||a.error||!a.data){ app.innerHTML='<div class="card"><b>Can\'t reach the dashboard right now.</b><div class="muted" style="margin-top:6px">Check your connection, then <button class="quiet" onclick="load()">try again</button> or <button class="quiet" onclick="signOut()">sign out</button></div></div>'; return; }
-  ME=a.data; draw();
+  ME=a.data; const k=first(ME); if(k) openSection(k); else { menu(); nothing(ME); }
 }
 
 /* ---- Signing in: the same login and the same rules as every other page ---- */
@@ -129,6 +100,9 @@ setInterval(checkIdle,30000);
 document.addEventListener("visibilitychange",checkIdle);
 
 (function(){
+  /* Already signed in here and we know where this login lands: go now, before the sign-in code has even arrived. */
+  try{ const t=JSON.parse(store.get("sb-"+DB.ref+"-auth-token")||"null");
+    if(t&&t.user&&t.refresh_token&&!idleTooLong()){ const k=first(JSON.parse(store.get("rs-me:"+t.user.id+":"+VIEW)||"null")); if(k){ openSection(k); return; } } }catch(e){ /* sign in below */ }
   const el=document.createElement("script"); el.src=LIB; el.integrity=LIB_HASH; el.crossOrigin="anonymous";
   el.onerror=function(){ app.innerHTML='<div class="card">Couldn\'t load the sign-in. Check your connection and reload.</div>'; };
   el.onload=function(){
@@ -142,8 +116,7 @@ document.addEventListener("visibilitychange",checkIdle);
         }
         if(!id){ signInForm(); return; }
         if(idleTooLong()){ signOut(); return; }
-        UID=id; menu(); load();
-        SB.rpc("log_view",{p_page:"home"}).then(function(){},function(){});
+        UID=id; load();
       },0);
     });
   };

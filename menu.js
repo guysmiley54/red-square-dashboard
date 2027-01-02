@@ -5,15 +5,20 @@
    supabase/view-as.sql): its name, the sections it gets, and whether it is the owner looking as somebody else.
    This file never decides what anyone may see. A section missing from the menu is also refused by the database.
 
+   One bar. While the menu is up, each page's own title and sign-out are hidden (the CSS at the top of css()), so
+   the page's bar is just its own buttons. The name at the right opens one panel: view as, the old pages not yet
+   moved in, and sign out. If this file fails to load, every page still works with its own title and sign-out.
+
    View as. The owner picks a role and venues. The choice is kept for this tab only (sessionStorage "rs-view-as",
    for example "chef:1,2") and the page reloads. Each page sends it with every question it asks the database,
    and the database then answers as it would answer that person. Anyone else's login sending it changes nothing. */
 (function () {
   "use strict";
-  var KEY = "rs-view-as", BUILD = "menu-021651";
-  var SECTIONS = { home: ["Home", "./"], sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"],
+  var KEY = "rs-view-as", BUILD = "menu-021658";
+  var SECTIONS = { sales: ["Sales", "sales.html"], roster: ["Roster", "roster-check.html"],
     central: ["Central", "order-builder.html"], hq: ["HQ", "glenorchy-hq.html"],     // the old pages, until Buying replaces them
     money: ["Money", "suppliers.html"] };
+  var MORE = [["Staff & Wastage Explorer", "staff-explorer.html"], ["Invoices to pay", "payables.html"], ["KPI dashboard", "kpi.html"]];   // old pages, owner only
   var ROLES = { chef: "Head chef", foh: "FOH manager" };
   var cur = { page: "", uid: null, sb: null }, turn = 0, last = null, panelOpen = false;
 
@@ -31,19 +36,24 @@
     if (document.getElementById("rsm-css")) return;
     var s = document.createElement("style"); s.id = "rsm-css";
     s.textContent =
+      /* one bar: the page's own title and sign-out go while the menu is up */
+      "body.rs-on>header h1,body.rs-on>header .dot,body.rs-on>header .sq,body.rs-on>header button[onclick='signOut()'],body.rs-on>header #out{display:none!important}" +
+      "body.rs-sales>header .bld{flex:1 1 auto}body.rs-sales>header{min-height:52px}body.rs-roster>header{justify-content:flex-end}" +
+      "body.rs-money>header>a:first-child::after{content:'Overview';border:1px solid #555;border-radius:6px;padding:5px 10px;font-size:12px}" +
       "#rs-menu{background:#0b0b0b;color:#fff;display:flex;align-items:center;gap:2px;padding:0 12px;min-height:42px;overflow-x:auto;white-space:nowrap;font:600 13px/1 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}" +
       "#rs-menu a{color:#bdbab4;text-decoration:none;padding:13px 10px 11px;border-bottom:2px solid transparent}#rs-menu a:hover{color:#fff}" +
       "#rs-menu a.on{color:#fff;border-bottom-color:#c8102e}" +
       "#rs-menu a.rsm-brand{color:#fff;display:flex;align-items:center;gap:8px;padding-left:8px;margin-right:8px;font-weight:700}" +
       "#rs-menu a.rsm-brand i{width:12px;height:12px;background:#c8102e;border-radius:3px;display:block;flex:none}" +
-      "#rs-menu .rsm-right{margin-left:auto;display:flex;align-items:center;gap:10px;padding-left:12px;color:#8d8b86;font-weight:500}" +
+      "#rs-menu{scrollbar-width:none}#rs-menu::-webkit-scrollbar{display:none}" +
+      "#rs-menu .rsm-right{margin-left:auto;display:flex;align-items:center;padding:6px 0 6px 12px;position:sticky;right:0;background:linear-gradient(90deg,rgba(11,11,11,0),#0b0b0b 12px)}" +
       "#rs-menu button,#rs-view button,#rs-panel button{font:600 12px/1 inherit;font-family:inherit;border:none;border-radius:8px;padding:7px 11px;cursor:pointer;background:#2a2927;color:#fff}" +
       "#rs-view{background:#ffd34d;color:#141414;padding:9px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;font:500 13px/1.35 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}" +
       "#rs-view.bad{background:#c8102e;color:#fff}#rs-view button{background:#141414}#rs-view.bad button{background:#fff;color:#141414}#rs-view span{flex:1 1 240px}" +
       "#rs-panel{background:#fff;color:#141414;border-bottom:1px solid #e4e2dc;padding:14px 20px;font:500 13px/1.45 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif}" +
-      "#rs-panel b{display:block;margin:0 0 8px;font-size:14px}#rs-panel label{display:inline-flex;align-items:center;gap:6px;margin:0 14px 8px 0;cursor:pointer;font-weight:600}" +
+      "#rs-panel b{display:block;margin:0 0 8px;font-size:14px}#rs-panel .rsm-sec{margin-bottom:16px}#rs-panel .rsm-more a{display:inline-block;margin:0 8px 8px 0;border:1.5px solid #e4e2dc;border-radius:99px;padding:6px 12px;font-weight:600;color:#141414;text-decoration:none}#rs-panel label{display:inline-flex;align-items:center;gap:6px;margin:0 14px 8px 0;cursor:pointer;font-weight:600}" +
       "#rs-panel .rsm-row{margin-bottom:4px}#rs-panel .rsm-dim{color:#6b6862;margin:6px 0 0;max-width:640px}#rs-panel button{background:#141414;margin-right:8px}#rs-panel button.rsm-quiet{background:#eceae5;color:#141414}#rs-panel button:disabled{opacity:.4;cursor:default}" +
-      "@media(max-width:560px){#rs-menu a.rsm-brand span,#rs-menu .rsm-name{display:none}#rs-menu a.rsm-brand{margin-right:0}#rs-view,#rs-panel{padding-left:14px;padding-right:14px}}" +
+      "@media(max-width:560px){#rs-menu a.rsm-brand span{display:none}#rs-menu a.rsm-brand{margin-right:0}#rs-menu a{padding-left:8px;padding-right:8px}#rs-view,#rs-panel{padding-left:14px;padding-right:14px}}" +
       "@media print{#rs-menu,#rs-view,#rs-panel{display:none!important}}";
     document.head.appendChild(s);
   }
@@ -52,19 +62,20 @@
     if (!el) { el = document.createElement(id === "rs-menu" ? "nav" : "div"); el.id = id; }
     return el;
   }
-  function remove() { ["rs-menu", "rs-view", "rs-panel"].forEach(function (id) { var el = document.getElementById(id); if (el) el.remove(); }); last = null; panelOpen = false; }
+  function mark(on) { if (!document.body) return; var c = document.body.className.split(/\s+/).filter(function (x) { return x && x.indexOf("rs-") !== 0; });
+    if (on) c.push("rs-on", "rs-" + cur.page); document.body.className = c.join(" "); }
+  function remove() { ["rs-menu", "rs-view", "rs-panel"].forEach(function (id) { var el = document.getElementById(id); if (el) el.remove(); }); last = null; panelOpen = false; mark(false); }
 
   /* me is what the database said, or null while the first answer is on its way. */
   function draw(me) {
     if (!document.body) return;
-    css(); last = me;
-    var nav = box("rs-menu"), want = ["home"].concat(me ? me.sections || [] : cur.page !== "home" && SECTIONS[cur.page] ? [cur.page] : []);
+    css(); last = me; mark(true);
+    var nav = box("rs-menu"), want = me ? me.sections || [] : SECTIONS[cur.page] ? [cur.page] : [];
     nav.innerHTML = '<a class="rsm-brand" href="./"><i></i><span>Red Square Dashboard</span></a>' +
       want.filter(function (k) { return SECTIONS[k]; }).map(function (k) { return '<a href="' + SECTIONS[k][1] + '"' + (k === cur.page ? ' class="on"' : "") + ">" + SECTIONS[k][0] + "</a>"; }).join("") +
-      '<div class="rsm-right">' + (me && me.name ? '<span class="rsm-name">' + esc(me.name) + "</span>" : "") +
-      (me && me.switch && !me.viewing ? '<button type="button" id="rsm-as">View as</button>' : "") + "</div>";
+      '<div class="rsm-right"><button type="button" id="rsm-me">' + esc(me && me.name || "Account") + " &#9662;</button></div>";
     if (nav.parentNode !== document.body || document.body.firstChild !== nav) document.body.insertBefore(nav, document.body.firstChild);
-    var as = document.getElementById("rsm-as"); if (as) as.onclick = function () { panelOpen = !panelOpen; panel(me); };
+    document.getElementById("rsm-me").onclick = function () { panelOpen = !panelOpen; panel(me); };
 
     var bar = box("rs-view"), local = view(), html = "", bad = false;
     if (me && me.viewing) {
@@ -79,24 +90,38 @@
     panel(me);
   }
 
+  /* The one panel behind the name: view as (owner), the old pages (owner), sign out (everyone). */
   function panel(me) {
     var p = box("rs-panel");
-    if (!panelOpen || !me || !me.switch || !me.everywhere) { if (p.parentNode) p.remove(); return; }
-    var now = me.viewing || {}, vs = now.venues || [];
-    p.innerHTML = "<b>View the dashboard as</b>" +
+    if (!panelOpen) { if (p.parentNode) p.remove(); return; }
+    var canView = me && me.switch && me.everywhere, now = me && me.viewing || {}, vs = now.venues || [], h = "";
+    if (canView) h += '<div class="rsm-sec"><b>View the dashboard as</b>' +
       '<div class="rsm-row">' + Object.keys(ROLES).map(function (r) { return '<label><input type="radio" name="rsm-role" value="' + r + '"' + (now.role === r ? " checked" : "") + "> " + ROLES[r] + "</label>"; }).join("") + "</div>" +
       '<div class="rsm-row">' + me.everywhere.map(function (v) { return '<label><input type="checkbox" name="rsm-venue" value="' + v.id + '"' + (vs.indexOf(v.id) >= 0 ? " checked" : "") + "> " + esc(v.name) + "</label>"; }).join("") + "</div>" +
-      '<button type="button" id="rsm-go" disabled>View</button><button type="button" class="rsm-quiet" id="rsm-no">Cancel</button>' +
-      '<p class="rsm-dim">Only your login can do this. Until you switch back, the database treats this tab as that person: same venues, same sections, nothing of yours. Your other tabs and your phone stay as you.</p>';
+      '<button type="button" id="rsm-go" disabled>View</button>' +
+      '<p class="rsm-dim">Only your login can do this. Until you switch back, the database treats this tab as that person: same venues, same sections, nothing of yours. Your other tabs and your phone stay as you.</p></div>';
+    if (me && me.owner) h += '<div class="rsm-sec rsm-more"><b>Not moved in yet</b>' + MORE.map(function (m) { return '<a href="' + m[1] + '">' + esc(m[0]) + "</a>"; }).join("") + "</div>";
+    h += '<button type="button" id="rsm-out">Sign out</button><button type="button" class="rsm-quiet" id="rsm-no">Close</button>';
+    p.innerHTML = h;
     var after = document.getElementById("rs-view") || document.getElementById("rs-menu"); after.insertAdjacentElement("afterend", p);
     function picked() {
       var r = p.querySelector('input[name="rsm-role"]:checked'), v = [].slice.call(p.querySelectorAll('input[name="rsm-venue"]:checked')).map(function (x) { return x.value; });
       return r && v.length ? r.value + ":" + v.join(",") : "";
     }
-    p.onchange = function () { document.getElementById("rsm-go").disabled = !picked(); };
-    document.getElementById("rsm-go").disabled = !picked();
-    document.getElementById("rsm-go").onclick = function () { var v = picked(); if (v) go(v); };
+    if (canView) {
+      p.onchange = function () { document.getElementById("rsm-go").disabled = !picked(); };
+      document.getElementById("rsm-go").disabled = !picked();
+      document.getElementById("rsm-go").onclick = function () { var v = picked(); if (v) go(v); };
+    }
     document.getElementById("rsm-no").onclick = function () { panelOpen = false; panel(me); };
+    document.getElementById("rsm-out").onclick = signOut;
+  }
+  /* The page's own sign-out where it has one, so it clears its screen and its kept copy the way it always has. */
+  function signOut() {
+    var out = document.getElementById("out");
+    if (typeof window.signOut === "function") window.signOut();
+    else if (out) out.click();
+    else if (cur.sb) cur.sb.auth.signOut({ scope: "local" });
   }
 
   /* Switch and start the page again, so nothing loaded as one person is left on screen for the other. */
